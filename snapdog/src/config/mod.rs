@@ -1834,8 +1834,8 @@ mod tests {
             let raw: FileConfig = toml::from_str(&format!(
                 r#"
                 [knx]
-                role = "device"
-                individual_address = "1.1.100"
+                role = "client"
+                url = "udp://127.0.0.1:3671"
                 {key} = "{ga}"
 
                 [[zone]]
