@@ -32,6 +32,18 @@ pub fn router(state: SharedState) -> Router {
         .with_state(state)
 }
 
+/// Local management exposes only the device controls; file permissions are the access boundary.
+#[cfg(unix)]
+pub(crate) fn local_router(state: SharedState) -> Router {
+    Router::new()
+        .route("/device-status", get(get_device_status))
+        .route(
+            "/programming-mode",
+            get(get_programming_mode).put(set_programming_mode),
+        )
+        .with_state(state)
+}
+
 /// Current device state, without ETS parameter values or secrets.
 #[utoipa::path(
     get,

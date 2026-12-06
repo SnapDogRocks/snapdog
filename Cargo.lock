@@ -5355,6 +5355,7 @@ dependencies = [
  "rubato 5.1.0",
  "rumqttc",
  "rust-embed",
+ "rustix 1.1.6",
  "rustls",
  "serde",
  "serde_ignored",
