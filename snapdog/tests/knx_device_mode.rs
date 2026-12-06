@@ -1087,81 +1087,28 @@ async fn no_telegram_is_dispatched_while_a_table_is_reloaded() {
     assert!(matches!(cmd, Ok(Some(ZoneCommand::Play))), "{cmd:?}");
 }
 
-// ── Controls: TOML-configured addresses ───────────────────────
-
-/// Control for the ETS tests above: the same ETS programming works when the configuration
-/// repeats the programmed addresses as strings (what device mode needed before dispatch
-/// followed the group object identity). Proves the tables, the tunnel and the simulated
-/// download are sound and that the ETS-only failures come from the missing strings.
+/// A device without an ETS download must neither dispatch nor publish group objects.
 #[tokio::test]
-async fn control_toml_strings_matching_the_programming_work() {
+async fn unprogrammed_device_does_not_dispatch_or_send() {
     let tmp = tempfile::tempdir().unwrap();
-    let cfg = ets_style_config(
-        "",
-        r#"
-[zone.knx]
-play = "1/1/1"
-volume_status = "1/1/3"
-"#,
-    );
-    let mut dev = start_device(&cfg, tmp.path().join("knx-memory.bin")).await;
-    let mut ets = connect(&dev).await;
-    ets_download(&mut ets, &ets_links()).await;
-    drain(&mut ets).await;
-
-    ets.group_write_value(ga("1/1/1"), DPT_SWITCH, &true.into())
-        .await
-        .unwrap();
-    let cmd = timeout(T, dev.zone_rx.get_mut(&1).unwrap().recv()).await;
-    assert!(
-        matches!(cmd, Ok(Some(ZoneCommand::Play))),
-        "zone 1 play: {cmd:?}"
-    );
-
-    set_zone_volume(&dev, 1, 30, false).await;
-    let vol = expect_group_write(&mut ets, "1/1/3").await;
-    assert_eq!(
-        dpt::decode(DPT_SCALING, &vol)
-            .unwrap()
-            .as_f64()
-            .map(f64::round),
-        Some(30.0)
-    );
-}
-
-/// Device mode that ETS never programmed takes its tables from the TOML addresses.
-#[tokio::test]
-async fn toml_only_device_dispatches_and_sends() {
-    let tmp = tempfile::tempdir().unwrap();
-    let cfg = ets_style_config(
-        "",
-        r#"
-[zone.knx]
-play = "1/1/1"
-volume_status = "1/1/3"
-"#,
-    );
+    let cfg = ets_style_config("", "");
     let mut dev = start_device(&cfg, tmp.path().join("knx-memory.bin")).await;
     let mut ets = connect(&dev).await;
 
     ets.group_write_value(ga("1/1/1"), DPT_SWITCH, &true.into())
         .await
         .unwrap();
-    let cmd = timeout(T, dev.zone_rx.get_mut(&1).unwrap().recv()).await;
     assert!(
-        matches!(cmd, Ok(Some(ZoneCommand::Play))),
-        "zone 1 play: {cmd:?}"
+        timeout(
+            Duration::from_millis(300),
+            dev.zone_rx.get_mut(&1).unwrap().recv()
+        )
+        .await
+        .is_err()
     );
 
     set_zone_volume(&dev, 1, 30, false).await;
-    let vol = expect_group_write(&mut ets, "1/1/3").await;
-    assert_eq!(
-        dpt::decode(DPT_SCALING, &vol)
-            .unwrap()
-            .as_f64()
-            .map(f64::round),
-        Some(30.0)
-    );
+    expect_no_group_write(&mut ets, "1/1/3").await;
 }
 
 // ── Server supervision ────────────────────────────────────────

@@ -12,7 +12,9 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use knx_rs_core::address::{GroupAddress, IndividualAddress};
+#[cfg(test)]
+use knx_rs_core::address::GroupAddress;
+use knx_rs_core::address::IndividualAddress;
 use knx_rs_core::cemi::CemiFrame;
 use knx_rs_core::dpt::{Dpt, DptValue};
 use knx_rs_device::bau::Bau;
@@ -902,7 +904,7 @@ impl TableSummary {
             tracing::warn!(
                 "KNX device: no group object is associated with a group address, so snapdog \
                  neither reacts to nor sends group telegrams. Download the .knxprod from ETS \
-                 to this device or configure [[zone]].knx / [[client]].knx addresses."
+                 to this device."
             );
         }
     }
@@ -917,6 +919,19 @@ impl TableSummary {
 fn restored_individual_address(saved: Option<IaRecord>, configured: u16) -> Option<u16> {
     let saved = saved?;
     (saved.configured == configured && saved.assigned != configured).then_some(saved.assigned)
+}
+
+/// A restart must never discard an ETS download whose durable write failed.
+fn persist_before_restart(
+    bau: &mut Bau,
+    path: Option<&std::path::Path>,
+    config_ia: u16,
+) -> Result<()> {
+    let path =
+        path.context("ETS persistence is disabled; refusing to restart and lose programming")?;
+    let state = persisted_state(bau);
+    persist_memory(path, &state, ia_record(bau, config_ia))
+        .with_context(|| format!("failed to persist ETS state to {}", path.display()))
 }
 
 /// Restore the persisted ETS programming and individual address into `bau`, if there is any.
@@ -1016,11 +1031,8 @@ pub async fn start_device_transport(
             "ETS parameters loaded"
         );
         "ETS programming"
-    } else if build_tables_from_config(&mut bau, config) {
-        tracing::info!("No ETS programming found — using group addresses from TOML config");
-        "TOML configuration"
     } else {
-        tracing::info!("No ETS programming and no TOML group addresses");
+        tracing::info!("No ETS programming found; device awaits commissioning");
         "none"
     };
     TableSummary::of(&bau).log(origin);
@@ -1402,23 +1414,24 @@ async fn bau_task_loop(task: &mut DeviceTask, mut server: DeviceServer) -> LoopE
                     // An empty memory is no reason to skip the write when a file from an
                     // earlier programming exists: a factory reset wipes the memory, and the
                     // file must say so, or the next start brings the old programming back.
-                    if let Some(path) = persist_path.as_ref()
-                        && (!bau.memory_area().is_empty()
-                            || bau.individual_address().raw() != *config_ia
-                            || path.exists()) {
-                            let state = persisted_state(bau);
-                            if let Err(e) = persist_memory(path, &state, ia_record(bau, *config_ia)) {
-                                tracing::warn!(error = %e, "Failed to persist ETS state before restart");
-                            } else {
-                                tracing::info!(bytes = state.len(), "ETS programming persisted before restart");
+                    if *restart_after_ets {
+                        match persist_before_restart(bau, persist_path.as_deref(), *config_ia) {
+                            Ok(()) => {
+                                tracing::info!("ETS programming persisted — restarting snapdog to apply parameters");
+                                crate::process::restart_process(); // does not return on success
+                            }
+                            Err(e) => {
+                                memory_dirty = persist_path.is_some();
+                                tracing::error!(error = %format_args!("{e:#}"), "ETS programming was not persisted; refusing restart");
                             }
                         }
-                    if *restart_after_ets {
-                        // Reboot into the new programming — the boot-time config
-                        // path (KEA-0004) then applies the ETS parameters.
-                        tracing::info!("ETS programming complete — restarting snapdog to apply parameters");
-                        crate::process::restart_process(); // does not return on success
                     } else {
+                        if let Some(path) = persist_path.as_deref()
+                            && let Err(e) = persist_before_restart(bau, Some(path), *config_ia)
+                        {
+                            memory_dirty = true;
+                            tracing::error!(error = %format_args!("{e:#}"), "ETS programming was not persisted");
+                        }
                         tracing::info!(
                             "ETS programming complete — restart snapdog to apply the new parameters"
                         );
@@ -1609,12 +1622,13 @@ fn build_bau(ia: IndividualAddress) -> Bau {
     bau
 }
 
-/// Build address and association tables from TOML zone/client/global KNX addresses and
+/// Test helper: build address and association tables from zone/client/global addresses and
 /// install them as if ETS had downloaded them. Returns `false` when no address is configured.
 ///
 /// For an object with two addresses (a command and its status), the sending address comes
 /// first: the device stack sends to the first association and treats the others as listening
 /// addresses.
+#[cfg(test)]
 fn build_tables_from_config(bau: &mut Bau, config: &crate::config::AppConfig) -> bool {
     // Collect all (GA string, ASAP) pairs
     let mut ga_asap_pairs: Vec<(u16, u16)> = Vec::new();
@@ -1712,6 +1726,7 @@ fn build_tables_from_config(bau: &mut Bau, config: &crate::config::AppConfig) ->
 const INSTALL_SOURCE: u16 = 0xFFFF;
 
 /// Cut `data` into pieces an `A_Memory_Write` can carry.
+#[cfg(test)]
 const INSTALL_CHUNK: usize = 48;
 
 /// Load the address and association table into the BAU through the same management
@@ -1722,6 +1737,7 @@ const INSTALL_CHUNK: usize = 48;
 /// association table and the application program all report *loaded*, and those states are
 /// not reachable from outside the crate. Filling the runtime tables directly would receive
 /// telegrams but never send one.
+#[cfg(test)]
 fn install_tables(bau: &mut Bau, addr: &[u8], assoc: &[u8]) {
     use knx_rs_core::message::ApduType;
 
@@ -2364,8 +2380,8 @@ mod tests {
         let raw: crate::config::FileConfig = toml::from_str(
             r#"
             [knx]
-            role = "device"
-            individual_address = "1.1.100"
+            role = "client"
+            url = "udp://127.0.0.1:3671"
             all_stop = "0/0/1"
             all_mute = "0/0/2"
             all_mute_status = "0/0/3"
@@ -2393,7 +2409,7 @@ mod tests {
         crate::config::load_raw(raw).unwrap()
     }
 
-    /// A BAU the way `start_device_transport` builds it for a device ETS never programmed.
+    /// A synthetic BAU for testing address-table semantics.
     fn bau_from_toml(config: &crate::config::AppConfig) -> Bau {
         let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
         assert!(!bau.configured(), "no tables yet");
@@ -2931,6 +2947,25 @@ mod tests {
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "the file holds passwords, keys and the PSK");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restart_requires_successful_ets_persistence() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("knx-memory.bin");
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        persist_before_restart(&mut bau, Some(&path), 0x1164).unwrap();
+        assert!(load_memory(&path).is_ok());
+        assert!(persist_before_restart(&mut bau, None, 0x1164).is_err());
+        assert!(
+            persist_before_restart(
+                &mut bau,
+                Some(&dir.path().join("missing/knx-memory.bin")),
+                0x1164
+            )
+            .is_err()
+        );
+        assert!(load_memory(&path).is_ok());
     }
 
     #[test]

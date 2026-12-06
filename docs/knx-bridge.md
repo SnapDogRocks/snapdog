@@ -43,8 +43,9 @@ global keys in `[knx]`.
 
 snapdog is a KNXnet/IP server (UDP 3671, multicast group 224.0.23.12, IPv4) with a
 device stack that ETS programs through a tunnel or a router. ETS fills the address table
-and the association table of that stack. The product has 16 zones and 64 clients; TOML
-addresses of a zone above 16 or a client above 64 are ignored with a warning.
+and the association table of that stack. The product has 16 zones and 64 clients.
+As a breaking change, a device configuration containing TOML group addresses is rejected:
+remove those addresses and program ETS, or choose client mode with a gateway URL.
 
 - The device stack tells the bridge which group **object** the bus updated, by ASAP
   number. The numbers are laid out in groups of ten so that related objects sit together in
@@ -73,18 +74,15 @@ addresses of a zone above 16 or a client above 64 are ignored with a warning.
   as it is: knx-rs 0.12 reads the four-byte form the specification has (APCI, erase code,
   channel), which 0.11 rejected as too short. The reset is persisted (see below).
 - Status values are written to the object. The stack sends to the first association of
-  an object in the association table; further associations are listening addresses. When
-  an object has a command and a status address in TOML (`presence_enable`/
-  `presence_enable_status`, `all_mute`/`all_mute_status`) the status address is installed
-  first. Which association ETS writes first is not verified against a real ETS. A read of
+  an object in the association table; further associations are listening addresses. Which
+  association ETS writes first is not verified against a real ETS. A read of
   an address with several objects is answered by the first of them in the association
   table that is readable and has a value.
 - An object keeps the value it was last given also when it has no address yet, so a read
   after the download is answered with the actual value. The three track strings are
   published empty, and the progress as 0, when there is no track.
-- A device ETS never programmed gets its tables from the TOML addresses, installed
-  through the same load state machine ETS uses (from an empty memory, after unloading the
-  three table objects), so that it also sends.
+- A device ETS never programmed starts without address tables and does not send or receive
+  group telegrams until ETS has programmed it.
 - Startup and every download log the number of group addresses, associations and
   zone/client/global objects with an association, and warn when there is none.
 - A frame counts as programming when it is a point-to-point frame to this device, over a
