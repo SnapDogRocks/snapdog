@@ -28,7 +28,33 @@ pub fn router(state: SharedState) -> Router {
         )
         .route("/knxprod", get(get_knxprod))
         .route("/product-info", get(get_product_info))
+        .route("/device-status", get(get_device_status))
         .with_state(state)
+}
+
+/// Current device state, without ETS parameter values or secrets.
+#[utoipa::path(
+    get,
+    path = "/api/v1/knx/device-status",
+    responses(
+        (status = 200, description = "Live ETS device state", body = crate::knx::DeviceStatus),
+        (status = 409, description = "KNX device mode not active", body = ErrorBody),
+        (status = 503, description = "KNX device task unavailable", body = ErrorBody)
+    ),
+    tag = "knx"
+)]
+async fn get_device_status(
+    State(state): State<SharedState>,
+) -> Result<Json<crate::knx::DeviceStatus>, ApiError> {
+    let ctl = state
+        .knx_device_control
+        .as_ref()
+        .ok_or(ApiError::Conflict("KNX device mode not active"))?;
+    Ok(Json(
+        ctl.status()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable("KNX device"))?,
+    ))
 }
 
 /// ETS product identity of the embedded `.knxprod`, shown next to the `WebUI` download so

@@ -768,6 +768,10 @@ enum BauCmd {
     SetProgMode { enabled: bool },
     /// Get current programming mode state.
     GetProgMode { reply: oneshot::Sender<bool> },
+    /// Read live ETS device state without exposing parameter values or secrets.
+    GetStatus {
+        reply: oneshot::Sender<DeviceStatus>,
+    },
     /// Let the KNXnet/IP server end, as if its socket had failed (supervision tests).
     #[cfg(test)]
     RestartServer,
@@ -782,10 +786,42 @@ pub struct DevicePublisher {
     outbound_stats: Arc<OutboundStats>,
 }
 
+/// A live device snapshot. `programmed` describes memory, not durable persistence.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct DeviceStatus {
+    /// Whether the KNXnet/IP server currently has a bound socket.
+    pub online: bool,
+    /// Whether ETS has loaded programming into device memory; not a persistence guarantee.
+    pub programmed: bool,
+    /// Whether the address, association and application tables are loaded.
+    pub configured: bool,
+    /// Whether the individual-address programming mode is enabled.
+    pub programming_mode: bool,
+    /// Device individual address currently in use.
+    pub individual_address: String,
+    /// Number of loaded group addresses.
+    pub group_addresses: u16,
+    /// Number of loaded group-object associations.
+    pub associations: u16,
+}
+
 /// How long a management call (programming mode) and a status write wait for the device task.
 const DEVICE_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl DevicePublisher {
+    /// Read the device state, including whether the transport is currently bound.
+    pub async fn status(&self) -> Result<DeviceStatus, DeviceUnavailable> {
+        let (tx, rx) = oneshot::channel();
+        if !self.send_cmd(BauCmd::GetStatus { reply: tx }).await {
+            return Err(DeviceUnavailable);
+        }
+        let mut status = tokio::time::timeout(DEVICE_CALL_TIMEOUT, rx)
+            .await
+            .map_err(|_| DeviceUnavailable)?
+            .map_err(|_| DeviceUnavailable)?;
+        status.online = self.local_addr().is_some();
+        Ok(status)
+    }
     /// UDP address the KNXnet/IP device server is bound to, `None` while it is not up.
     #[must_use]
     pub fn local_addr(&self) -> Option<std::net::SocketAddr> {
@@ -1318,6 +1354,18 @@ fn handle_management_command(bau: &mut Bau, cmd: BauCmd) {
         BauCmd::GetProgMode { reply } => {
             let enabled = knx_rs_device::device_object::prog_mode(bau.device());
             let _ = reply.send(enabled);
+        }
+        BauCmd::GetStatus { reply } => {
+            let summary = TableSummary::of(bau);
+            let _ = reply.send(DeviceStatus {
+                online: false,
+                programmed: ets_programmed(bau),
+                configured: summary.configured,
+                programming_mode: knx_rs_device::device_object::prog_mode(bau.device()),
+                individual_address: bau.individual_address().to_string(),
+                group_addresses: summary.group_addresses,
+                associations: summary.associations,
+            });
         }
         BauCmd::WriteObject { .. } => {}
         #[cfg(test)]

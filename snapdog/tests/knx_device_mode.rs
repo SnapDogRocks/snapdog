@@ -1124,6 +1124,11 @@ async fn unprogrammed_device_does_not_dispatch_or_send() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg = ets_style_config("", "");
     let mut dev = start_device(&cfg, tmp.path().join("knx-memory.bin")).await;
+    let status = dev.handle.status().await.unwrap();
+    assert!(status.online);
+    assert!(!status.programmed);
+    assert!(!status.configured);
+    assert_eq!(status.associations, 0);
     let mut ets = connect(&dev).await;
 
     ets.group_write_value(ga("1/1/1"), DPT_SWITCH, &true.into())
@@ -1140,6 +1145,10 @@ async fn unprogrammed_device_does_not_dispatch_or_send() {
 
     set_zone_volume(&dev, 1, 30, false).await;
     expect_no_group_write(&mut ets, "1/1/3").await;
+    ets_download(&mut ets, &ets_links()).await;
+    let status = dev.handle.status().await.unwrap();
+    assert!(status.programmed && status.configured);
+    assert!(status.associations > 0);
 }
 
 // ── Server supervision ────────────────────────────────────────

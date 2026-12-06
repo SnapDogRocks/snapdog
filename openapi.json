@@ -1626,6 +1626,53 @@
         }
       }
     },
+    "/api/v1/knx/device-status": {
+      "get": {
+        "tags": [
+          "knx"
+        ],
+        "summary": "Current device state, without ETS parameter values or secrets.",
+        "operationId": "get_device_status",
+        "responses": {
+          "200": {
+            "description": "Live ETS device state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key (plain-text body)",
+            "content": {
+              "text/plain": {}
+            }
+          },
+          "409": {
+            "description": "KNX device mode not active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "KNX device task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/knx/knxprod": {
       "get": {
         "tags": [
@@ -7336,6 +7383,53 @@
               "type": "string"
             },
             "description": "Subsonic track ids to start with, in order."
+          }
+        }
+      },
+      "DeviceStatus": {
+        "type": "object",
+        "description": "A live device snapshot. `programmed` describes memory, not durable persistence.",
+        "required": [
+          "online",
+          "programmed",
+          "configured",
+          "programming_mode",
+          "individual_address",
+          "group_addresses",
+          "associations"
+        ],
+        "properties": {
+          "associations": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of loaded group-object associations.",
+            "minimum": 0
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether the address, association and application tables are loaded."
+          },
+          "group_addresses": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Number of loaded group addresses.",
+            "minimum": 0
+          },
+          "individual_address": {
+            "type": "string",
+            "description": "Device individual address currently in use."
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Whether the KNXnet/IP server currently has a bound socket."
+          },
+          "programmed": {
+            "type": "boolean",
+            "description": "Whether ETS has loaded programming into device memory; not a persistence guarantee."
+          },
+          "programming_mode": {
+            "type": "boolean",
+            "description": "Whether the individual-address programming mode is enabled."
           }
         }
       },
