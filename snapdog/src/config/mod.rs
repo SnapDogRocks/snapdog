@@ -341,6 +341,8 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
         validate_knx_configuration_source(&raw)?;
         let device = raw.knx.as_ref().is_some_and(|k| k.role == KnxRole::Device);
         if device {
+            validate_knx_role(raw.knx.as_ref().expect("device mode has a KNX section"))?;
+            validate_knx_addresses(&raw)?;
             let _ = expand_paths(&mut raw, &|p| Path::new(p).exists());
             let address = raw.knx.as_ref().and_then(|k| k.individual_address.clone());
             raw = crate::knx::ets_device_config(raw, address.as_deref())?;
@@ -452,6 +454,10 @@ fn validate_knx_role(knx: &KnxConfig) -> Result<()> {
             crate::knx::validate_url(url).context("Invalid [knx] url")?;
         }
         KnxRole::Device => {
+            anyhow::ensure!(
+                knx.url.is_none(),
+                "KNX device mode cannot use a gateway URL; remove [knx].url or select role = 'client'"
+            );
             anyhow::ensure!(
                 knx.persist_ets_config != Some(false),
                 "KNX device mode requires ETS persistence; remove [knx].persist_ets_config = false"
@@ -1144,6 +1150,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_config_default_uses_the_same_server_name_as_deserialization() {
+        let parsed: FileConfig = toml::from_str("").unwrap();
+        assert_eq!(FileConfig::default().name, parsed.name);
+        assert_eq!(parsed.name, "SnapDog");
+    }
+
+    #[test]
     fn device_mode_rejects_all_toml_group_address_sources() {
         for address in [
             "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\nall_stop = '1/1/1'\n[[zone]]\nname = 'Room'\n",
@@ -1159,6 +1172,10 @@ mod tests {
         let valid =
             "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\n[[zone]]\nname = 'Room'\n";
         assert!(load_str(valid).is_ok());
+        let mixed_url = "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\nurl = 'udp://127.0.0.1:3671'\n[[zone]]\nname = 'Room'\n";
+        assert!(
+            format!("{:#}", load_str(mixed_url).unwrap_err()).contains("cannot use a gateway URL")
+        );
     }
 
     fn minimal_toml() -> &'static str {

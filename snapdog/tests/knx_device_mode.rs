@@ -770,9 +770,10 @@ async fn file_bootstrap_uses_persisted_ets_parameters() {
     assert!(memory.is_file());
 
     let file = tmp.path().join("snapdog.toml");
-    std::fs::write(&file, format!("[system]\nstate_dir = {:?}\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
+    std::fs::write(&file, format!("name = 'Installation'\n[system]\nstate_dir = {:?}\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
     let loaded = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
     assert_eq!(loaded.zones.len(), 2);
+    assert_eq!(loaded.name, "Installation");
     assert_eq!(loaded.zones[0].name, "Zone 1");
     assert_eq!(loaded.zones[1].name, "Zone 2");
 

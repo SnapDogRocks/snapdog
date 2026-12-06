@@ -53,6 +53,7 @@ pub fn ets_device_config(base: FileConfig, addr: Option<&str>) -> anyhow::Result
     // Keep host-level bootstrap and HTTP security settings, but never mix the
     // application's zones, clients, sources or audio settings from TOML with ETS.
     let bootstrap = FileConfig {
+        name: base.name,
         system: base.system,
         network: base.network,
         http: base.http,
