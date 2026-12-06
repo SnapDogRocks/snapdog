@@ -4,6 +4,17 @@
 use std::process::Command;
 
 #[test]
+fn knx_os_contract_can_be_checked_without_starting_services() {
+    let output = Command::new(env!("CARGO_BIN_EXE_snapdog"))
+        .arg("--verify-knx-os-contract")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"SNAPDOG_KNX_OS_CONTRACT_1\n");
+    assert_eq!(output.stderr, [] as [u8; 0]);
+}
+
+#[test]
 fn check_config_accepts_valid_configuration_without_starting_services() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("snapdog.toml");
