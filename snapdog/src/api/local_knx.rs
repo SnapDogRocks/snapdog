@@ -151,4 +151,94 @@ mod tests {
         assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o660);
         drop(socket);
     }
+
+    #[tokio::test]
+    async fn private_socket_controls_a_real_loopback_device() {
+        use std::collections::HashMap;
+        use std::sync::{Arc, Mutex};
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        use tokio::sync::mpsc;
+
+        async fn request(path: &Path, request: &str) -> (String, serde_json::Value) {
+            let mut stream = UnixStream::connect(path).await.unwrap();
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut response = Vec::new();
+            tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                stream.read_to_end(&mut response),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let split = response.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            (
+                String::from_utf8_lossy(&response[..split]).into_owned(),
+                serde_json::from_slice(&response[split + 4..]).unwrap(),
+            )
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let raw: crate::config::FileConfig = toml::from_str(
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.100'\nrestart_after_ets = false\n[[zone]]\nname = 'Room'\n",
+        ).unwrap();
+        let config = crate::config::load_raw(raw).unwrap();
+        let store = crate::state::init(&config, None).unwrap();
+        let (notify, _) = crate::api::ws::notification_channel();
+        let (zone_tx, _zone_rx) = mpsc::channel(16);
+        let (snap_tx, _snap_rx) = mpsc::channel(16);
+        let mut zones = HashMap::new();
+        zones.insert(1, zone_tx);
+        let options = crate::knx::DeviceOptions {
+            bind: Some("127.0.0.1:0".parse().unwrap()),
+            interface: None,
+            memory_path: Some(dir.path().join("knx-memory.bin")),
+        };
+        let bridge = crate::knx::start_with_options(
+            &config,
+            store.clone(),
+            notify.clone(),
+            zones.clone(),
+            snap_tx.clone(),
+            &options,
+        )
+        .await
+        .unwrap();
+        let state = Arc::new(crate::api::AppState {
+            config,
+            store,
+            zone_commands: zones,
+            snap_tx,
+            covers: crate::state::cover::new_cache(),
+            notifications: notify,
+            eq_store: Arc::new(Mutex::new(crate::audio::eq::EqStore::load(
+                &dir.path().join("eq.json"),
+            ))),
+            knx_device_control: bridge.device_control(),
+            playlist_cache: Arc::new(crate::subsonic::PlaylistCache::new()),
+            speaker_db: crate::spinorama::SpeakerDb::new(),
+            subsonic: None,
+            updater_http: crate::api::updater_http_client(),
+        });
+        let socket = dir.path().join("knx-control.sock");
+        let listener = bind_private(&socket, None).await.unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, routes::knx::local_router(state))
+                .await
+                .unwrap();
+        });
+        let get = "GET /device-status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+        let (head, initial) = request(&socket, get).await;
+        assert!(head.starts_with("HTTP/1.1 200"));
+        assert_eq!(initial["individual_address"], "1.1.100");
+        assert_eq!(initial["online"], true);
+        assert_eq!(initial["programming_mode"], false);
+        let (head, result) = request(&socket, "PUT /programming-mode HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntrue").await;
+        assert!(head.starts_with("HTTP/1.1 200"));
+        assert_eq!(result, true);
+        let (_, actual) = request(&socket, get).await;
+        assert_eq!(actual["programming_mode"], true);
+        server.abort();
+        bridge.shutdown().await;
+    }
 }
