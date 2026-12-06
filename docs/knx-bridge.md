@@ -194,18 +194,25 @@ repeat. The REST API keeps its own repeat toggle, which cycles off, playlist, tr
 
 ## Persistence
 
-`knx-memory.bin` in the working directory (`/var/lib/snapdog` in the container and the
-systemd unit) holds what ETS downloaded: tables, application state, parameter memory and the
-individual address.
+`knx-memory.bin` under `[system].state_dir` holds the ETS tables, application state,
+parameters and individual address. The same file is read at startup and written by the device.
+An existing file at the previous working-directory location stops startup with a migration
+message. Back up the file, resolve any conflict with an existing destination, and move it
+to the state directory with owner-only permissions before starting the service.
 
-Format version 2, all numbers little endian: the magic `SDKM`, the version byte `2`, the
+With a TOML bootstrap in device mode, ETS supplies the application settings after a
+download. The bootstrap retains system, network, KNX and HTTP settings; ETS overrides
+the log level, KNX heartbeat, HTTP port and any non-empty programmed API keys. Until the first download the bootstrap
+configuration is used for commissioning. TOML group addresses are rejected in device mode.
+ETS persistence cannot be disabled in device mode.
+
+Format version 3, all numbers little endian: the magic `SDKM`, the version byte `3`, the
 length of the state as `u16`, the state (the device stack's own save format: three table
 object records, five program version bytes, the memory length as `u32` and the memory), the
-configured individual address as `u16`, the individual address the device had as `u16`, and a
-CRC32 over the state and the two addresses. Version 1 (no addresses, the CRC over the state
-only) still loads. **An older snapdog cannot read a version 2 file:** it logs that the version is
-unsupported and starts the device unprogrammed, and the next write replaces the file, so ETS
-has to program the device again. Keep a copy of the file before a downgrade.
+configured individual address as `u16`, the individual address the device had as `u16`,
+the product database version as `u32`, and a CRC32 over these values. Incompatible, corrupt
+or unreadable files stop configuration loading; do not overwrite them. Keep a backup before
+any downgrade and reprogram with the matching ETS product database when required.
 
 - The file is created with mode 0600 (it holds the MQTT, AirPlay and Subsonic passwords, the
   PSK and the API keys), written to a temp file of its own, flushed, renamed over the old file,

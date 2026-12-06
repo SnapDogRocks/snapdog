@@ -335,10 +335,26 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
     if let Some(path) = path {
         let content = std::fs::read_to_string(path) /* blocking OK: called once at startup */
             .with_context(|| format!("Failed to read {}", path.display()))?;
-        load_str_with_overrides(&content, overrides)
-            .with_context(|| format!("Failed to load {}", path.display()))
+        let (mut raw, unknown, mqtt_problem) =
+            parse(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
+        let notices = apply_overrides(&mut raw, overrides)?;
+        validate_knx_configuration_source(&raw)?;
+        let device = raw.knx.as_ref().is_some_and(|k| k.role == KnxRole::Device);
+        if device {
+            let _ = expand_paths(&mut raw, &|p| Path::new(p).exists());
+            let address = raw.knx.as_ref().and_then(|k| k.individual_address.clone());
+            raw = crate::knx::ets_device_config(raw, address.as_deref())?;
+        }
+        let mut config = load_raw_inner(raw, device, overrides)
+            .with_context(|| format!("Failed to load {}", path.display()))?;
+        for notice in notices {
+            config.warn(notice);
+        }
+        finish(&mut config, unknown, mqtt_problem);
+        Ok(config)
     } else {
-        let raw = crate::knx::ets_device_config(overrides.knx_device.as_deref());
+        let raw =
+            crate::knx::ets_device_config(FileConfig::default(), overrides.knx_device.as_deref())?;
         load_raw_inner(raw, true, overrides)
     }
 }
@@ -436,6 +452,10 @@ fn validate_knx_role(knx: &KnxConfig) -> Result<()> {
             crate::knx::validate_url(url).context("Invalid [knx] url")?;
         }
         KnxRole::Device => {
+            anyhow::ensure!(
+                knx.persist_ets_config != Some(false),
+                "KNX device mode requires ETS persistence; remove [knx].persist_ets_config = false"
+            );
             anyhow::ensure!(
                 knx.individual_address.is_some(),
                 "KNX device mode requires 'individual_address' (e.g. 1.1.100)"

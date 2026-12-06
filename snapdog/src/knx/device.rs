@@ -63,6 +63,37 @@ const ETS_PERSIST_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs
 /// Path for persisted ETS memory.
 const ETS_MEMORY_PATH: &str = "knx-memory.bin";
 
+/// Refuse to silently abandon or overwrite state written by the old CWD-based path.
+pub(super) fn ets_memory_path(state_dir: &str) -> Result<PathBuf> {
+    let cwd = std::env::current_dir().context("cannot determine legacy ETS state directory")?;
+    ets_memory_path_at(state_dir, &cwd)
+}
+
+fn ets_memory_path_at(state_dir: &str, cwd: &std::path::Path) -> Result<PathBuf> {
+    let cwd = std::fs::canonicalize(cwd).context("cannot resolve legacy ETS state directory")?;
+    let legacy = cwd.join(ETS_MEMORY_PATH);
+    let dir = PathBuf::from(state_dir);
+    let dir = if dir.is_absolute() {
+        dir
+    } else {
+        cwd.join(dir)
+    };
+    let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+    let target = dir.join(ETS_MEMORY_PATH);
+    if legacy != target
+        && legacy
+            .try_exists()
+            .context("cannot check legacy ETS state")?
+    {
+        anyhow::bail!(
+            "Legacy ETS state exists at {}; back it up and move it to {} before starting. If both files exist, resolve the conflict manually; neither file was changed.",
+            legacy.display(),
+            target.display()
+        );
+    }
+    Ok(target)
+}
+
 // ── Persistence format ────────────────────────────────────────
 //
 // Version 3: [magic 4B] [version 1B] [length 2B (LE)] [payload …] [configured IA 2B (LE)]
@@ -1005,7 +1036,7 @@ pub async fn start_device_transport(
             options
                 .memory_path
                 .clone()
-                .unwrap_or_else(|| PathBuf::from(ETS_MEMORY_PATH)),
+                .map_or_else(|| ets_memory_path(&config.system.state_dir), Ok)?,
         )
     } else {
         None
@@ -1561,16 +1592,32 @@ fn spawn_persist(state: Vec<u8>, path: PathBuf, ia: IaRecord) -> tokio::task::Jo
 /// throwaway BAU purely to restore the memory image and parse it — no
 /// `DeviceServer` and no UDP bind — so it is safe to call at boot **before** the
 /// real KNX device transport starts (KEA-0004 boot-time apply).
-pub(super) fn load_persisted_ets_params(ia: IndividualAddress) -> Option<EtsParams> {
-    let saved = load_memory(std::path::Path::new(ETS_MEMORY_PATH)).ok()?;
-    if !saved.matches_layout() {
-        return None;
+pub(super) fn load_persisted_ets_params(
+    ia: IndividualAddress,
+    path: &std::path::Path,
+) -> Result<Option<EtsParams>> {
+    if !path
+        .try_exists()
+        .with_context(|| format!("checking ETS state {}", path.display()))?
+    {
+        return Ok(None);
     }
+    let saved = load_memory(path)
+        .with_context(|| format!("invalid or unreadable ETS state {}", path.display()))?;
+    anyhow::ensure!(
+        saved.matches_layout(),
+        "ETS state {} belongs to an incompatible product database; back it up and reprogram the device",
+        path.display()
+    );
     let mut bau = build_bau(ia);
-    if bau.restore(&saved.payload).is_err() || !ets_programmed(&bau) {
-        return None;
+    bau.restore(&saved.payload)
+        .map_err(|e| anyhow::anyhow!("failed to restore ETS state {}: {e:?}", path.display()))?;
+    if !ets_programmed(&bau) {
+        return Ok(None);
     }
-    app_parameters(&mut bau)
+    Ok(Some(app_parameters(&mut bau).context(
+        "ETS state is programmed but its application parameters are missing",
+    )?))
 }
 
 /// Build a BAU with all group objects configured with their DPTs and buffer sizes.
@@ -2966,6 +3013,28 @@ mod tests {
             .is_err()
         );
         assert!(load_memory(&path).is_ok());
+    }
+
+    #[test]
+    fn legacy_state_requires_explicit_migration() {
+        let cwd = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let target = std::fs::canonicalize(state.path())
+            .unwrap()
+            .join(ETS_MEMORY_PATH);
+        assert_eq!(
+            ets_memory_path_at(state.path().to_str().unwrap(), cwd.path()).unwrap(),
+            target
+        );
+        std::fs::write(cwd.path().join(ETS_MEMORY_PATH), b"legacy").unwrap();
+        let error = ets_memory_path_at(state.path().to_str().unwrap(), cwd.path())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Legacy ETS state exists"));
+        assert!(!target.exists());
+        std::fs::write(&target, b"new").unwrap();
+        assert!(ets_memory_path_at(state.path().to_str().unwrap(), cwd.path()).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
     }
 
     #[test]

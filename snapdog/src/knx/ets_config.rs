@@ -14,7 +14,7 @@ use std::str::FromStr as _;
 
 use knx_rs_core::address::IndividualAddress;
 
-use super::device::{EtsParams, load_persisted_ets_params};
+use super::device::{EtsParams, ets_memory_path, load_persisted_ets_params};
 use super::group_objects::mem::MAX_RADIOS;
 use super::group_objects::{MAX_CLIENTS, MAX_ZONES};
 use crate::config::{
@@ -36,25 +36,37 @@ const DEFAULT_IA: &str = crate::config::DEFAULT_KNX_DEVICE_ADDRESS;
 /// are used. `addr` is the CLI-provided individual address. This is the boot-time
 /// half of RFC KEA-0004 — the returned `FileConfig` is resolved by the normal
 /// `config::load_raw_no_validate` pipeline.
-pub fn ets_device_config(addr: Option<&str>) -> FileConfig {
-    let base = FileConfig::default();
-    let ia = addr
-        .and_then(|s| IndividualAddress::from_str(s).ok())
-        .or_else(|| IndividualAddress::from_str(DEFAULT_IA).ok());
-    let Some(ia) = ia else {
-        return base;
+pub fn ets_device_config(base: FileConfig, addr: Option<&str>) -> anyhow::Result<FileConfig> {
+    if base
+        .knx
+        .as_ref()
+        .is_some_and(|k| k.persist_ets_config == Some(false))
+    {
+        return Ok(base);
+    }
+    let ia = IndividualAddress::from_str(addr.unwrap_or(DEFAULT_IA))
+        .map_err(|e| anyhow::anyhow!("Invalid KNX individual address: {e}"))?;
+    let path = ets_memory_path(&base.system.state_dir)?;
+    let Some(ets) = load_persisted_ets_params(ia, &path)? else {
+        return Ok(base);
     };
-    let Some(ets) = load_persisted_ets_params(ia) else {
-        return base;
+    // Keep host-level bootstrap and HTTP security settings, but never mix the
+    // application's zones, clients, sources or audio settings from TOML with ETS.
+    let bootstrap = FileConfig {
+        system: base.system,
+        network: base.network,
+        http: base.http,
+        knx: base.knx,
+        ..FileConfig::default()
     };
-    let cfg = ets_params_to_file_config(&ets, base);
+    let cfg = ets_params_to_file_config(&ets, bootstrap);
     tracing::info!(
         zones = cfg.zone.len(),
         clients = cfg.client.len(),
         radios = cfg.radio.len(),
         "Applied ETS-programmed parameters as configuration"
     );
-    cfg
+    Ok(cfg)
 }
 
 /// Map the raw ETS `log_level` byte to a [`LogLevel`]. Must match the xtask

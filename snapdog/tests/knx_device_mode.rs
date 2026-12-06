@@ -753,6 +753,37 @@ async fn programming_survives_restart() {
     );
 }
 
+/// A file-based bootstrap loads the exact persisted ETS parameters rather than
+/// continuing to run the TOML zone configuration after a download.
+#[tokio::test]
+async fn file_bootstrap_uses_persisted_ets_parameters() {
+    let tmp = tempfile::tempdir().unwrap();
+    let memory = tmp.path().join("knx-memory.bin");
+    let cfg = ets_style_config("", "");
+    let mut programming = ets_links();
+    programming.params[mem::NUM_CLIENTS] = 0;
+    let dev = start_device(&cfg, memory.clone()).await;
+    let mut ets = connect(&dev).await;
+    ets_download(&mut ets, &programming).await;
+    drain(&mut ets).await;
+    dev.bridge.shutdown().await;
+    assert!(memory.is_file());
+
+    let file = tmp.path().join("snapdog.toml");
+    std::fs::write(&file, format!("[system]\nstate_dir = {:?}\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
+    let loaded = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    assert_eq!(loaded.zones.len(), 2);
+    assert_eq!(loaded.zones[0].name, "Zone 1");
+    assert_eq!(loaded.zones[1].name, "Zone 2");
+
+    std::fs::write(&memory, b"corrupt").unwrap();
+    let error = format!(
+        "{:#}",
+        config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap_err()
+    );
+    assert!(error.contains("invalid or unreadable ETS state"), "{error}");
+}
+
 /// The device stack appends the segments of every download. The persisted state keeps only the
 /// segments in use, so re-downloading does not grow the memory file (and, past 64 KB, did not
 /// corrupt it).
