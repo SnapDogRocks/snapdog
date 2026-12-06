@@ -505,6 +505,7 @@ fn load_raw_inner(
 ) -> Result<AppConfig> {
     let override_notices = apply_overrides(&mut raw, overrides)?;
     let path_notices = expand_paths(&mut raw, &|p| Path::new(p).exists());
+    validate_knx_configuration_source(&raw)?;
     if !skip_zone_validation {
         anyhow::ensure!(
             !raw.zone.is_empty(),
@@ -610,6 +611,38 @@ fn load_raw_inner(
     validate(&mut config)?;
 
     Ok(config)
+}
+
+/// A device obtains its group addresses from ETS; accepting TOML addresses here
+/// makes their effect depend on whether a previous ETS download exists.
+fn validate_knx_configuration_source(raw: &FileConfig) -> Result<()> {
+    let Some(knx) = raw.knx.as_ref().filter(|knx| knx.role == KnxRole::Device) else {
+        return Ok(());
+    };
+    let has_address = knx
+        .group_addresses()
+        .iter()
+        .any(|(_, value)| value.is_some())
+        || raw.zone.iter().any(|zone| {
+            zone.knx
+                .group_addresses()
+                .iter()
+                .any(|(_, value)| value.is_some())
+        })
+        || raw.client.iter().any(|client| {
+            client
+                .knx
+                .group_addresses()
+                .iter()
+                .any(|(_, value)| value.is_some())
+        });
+    anyhow::ensure!(
+        !has_address,
+        "KNX device mode uses ETS group addresses and cannot be combined with TOML group addresses. \
+         Remove [knx], [[zone]].knx and [[client]].knx group addresses and program them in ETS, \
+         or select [knx] role = 'client' and configure a gateway URL. This is a breaking change."
+    );
+    Ok(())
 }
 
 /// Fill the bind setting of every service that has none from `[network].bind`.
@@ -1089,6 +1122,24 @@ fn validate_group_addresses(entries: &[(&'static str, Option<&str>)]) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_mode_rejects_all_toml_group_address_sources() {
+        for address in [
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\nall_stop = '1/1/1'\n[[zone]]\nname = 'Room'\n",
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\n[[zone]]\nname = 'Room'\n[zone.knx]\nplay = '1/1/1'\n",
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\n[[zone]]\nname = 'Room'\n[[client]]\nname = 'Speaker'\nmac = '00:11:22:33:44:55'\nzone = 'Room'\n[client.knx]\nmute = '1/1/1'\n",
+        ] {
+            let error = load_str(address).unwrap_err().to_string();
+            assert!(
+                error.contains("cannot be combined with TOML group addresses"),
+                "{error}"
+            );
+        }
+        let valid =
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\n[[zone]]\nname = 'Room'\n";
+        assert!(load_str(valid).is_ok());
+    }
 
     fn minimal_toml() -> &'static str {
         r#"
