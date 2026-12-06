@@ -765,7 +765,10 @@ enum BauCmd {
     /// Write a value to a group object. The programmed associations decide the address.
     WriteObject { asap: u16, value: DptValue },
     /// Set programming mode on/off.
-    SetProgMode { enabled: bool },
+    SetProgMode {
+        enabled: bool,
+        reply: oneshot::Sender<()>,
+    },
     /// Get current programming mode state.
     GetProgMode { reply: oneshot::Sender<bool> },
     /// Read live ETS device state without exposing parameter values or secrets.
@@ -846,11 +849,14 @@ impl DevicePublisher {
 
 impl super::transport::KnxDeviceControl for DevicePublisher {
     async fn set_prog_mode(&self, enabled: bool) -> Result<(), DeviceUnavailable> {
-        if self.send_cmd(BauCmd::SetProgMode { enabled }).await {
-            Ok(())
-        } else {
-            Err(DeviceUnavailable)
+        let (reply, received) = oneshot::channel();
+        if !self.send_cmd(BauCmd::SetProgMode { enabled, reply }).await {
+            return Err(DeviceUnavailable);
         }
+        tokio::time::timeout(DEVICE_CALL_TIMEOUT, received)
+            .await
+            .map_err(|_| DeviceUnavailable)?
+            .map_err(|_| DeviceUnavailable)
     }
 
     async fn get_prog_mode(&self) -> Result<bool, DeviceUnavailable> {
@@ -1347,9 +1353,14 @@ async fn idle(task: &mut DeviceTask, delay: std::time::Duration) -> bool {
 /// Programming mode commands, which work with or without a server.
 fn handle_management_command(bau: &mut Bau, cmd: BauCmd) {
     match cmd {
-        BauCmd::SetProgMode { enabled } => {
+        BauCmd::SetProgMode { enabled, reply } => {
+            // A caller which timed out while this command was queued has abandoned it.
+            if reply.is_closed() {
+                return;
+            }
             knx_rs_device::device_object::set_prog_mode(bau.device_mut(), enabled);
             tracing::info!(enabled, "KNX programming mode changed");
+            let _ = reply.send(());
         }
         BauCmd::GetProgMode { reply } => {
             let enabled = knx_rs_device::device_object::prog_mode(bau.device());
@@ -2043,6 +2054,50 @@ fn classify_group_frame(bau: &Bau, frame: &CemiFrame) -> GroupPolicy {
 mod tests {
     use super::group_objects::*;
     use super::*;
+
+    #[test]
+    fn programming_mode_acknowledges_execution_and_discards_abandoned_command() {
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        let (reply, mut received) = oneshot::channel();
+        handle_management_command(
+            &mut bau,
+            BauCmd::SetProgMode {
+                enabled: true,
+                reply,
+            },
+        );
+        assert_eq!(received.try_recv(), Ok(()));
+        assert!(knx_rs_device::device_object::prog_mode(bau.device()));
+
+        let (reply, received) = oneshot::channel();
+        drop(received);
+        handle_management_command(
+            &mut bau,
+            BauCmd::SetProgMode {
+                enabled: false,
+                reply,
+            },
+        );
+        assert!(knx_rs_device::device_object::prog_mode(bau.device()));
+    }
+
+    #[tokio::test]
+    async fn programming_mode_timeout_does_not_apply_queued_command_later() {
+        use crate::knx::KnxDeviceControl as _;
+        let (cmd_tx, mut cmd_rx) = mpsc::channel(1);
+        let (_addr_tx, local_addr) = watch::channel(None);
+        let publisher = DevicePublisher {
+            cmd_tx,
+            local_addr,
+            resync: Arc::new(Notify::new()),
+            outbound_stats: Arc::new(OutboundStats::default()),
+        };
+        assert!(publisher.set_prog_mode(true).await.is_err());
+        let command = cmd_rx.recv().await.unwrap();
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        handle_management_command(&mut bau, command);
+        assert!(!knx_rs_device::device_object::prog_mode(bau.device()));
+    }
 
     #[test]
     fn the_transport_clock_follows_no_wall_clock() {
