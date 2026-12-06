@@ -53,6 +53,7 @@ pub fn local_router(state: SharedState) -> Router {
 #[cfg(unix)]
 #[derive(serde::Serialize)]
 struct EffectiveConfiguration {
+    source: &'static str,
     http_port: u16,
     tls_enabled: bool,
     sample_rate: u32,
@@ -92,6 +93,11 @@ async fn get_local_effective_configuration(
     }
     let config = &state.config;
     Ok(Json(EffectiveConfiguration {
+        source: if config.ets_application_active {
+            "ets"
+        } else {
+            "bootstrap"
+        },
         http_port: config.http.port,
         tls_enabled: config.http.tls_cert.is_some() && config.http.tls_key.is_some(),
         sample_rate: config.audio.sample_rate,
