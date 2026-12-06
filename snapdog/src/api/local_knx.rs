@@ -11,7 +11,7 @@ use tokio::net::{UnixListener, UnixStream};
 
 use super::{AbortOnDrop, SharedState, routes};
 
-async fn bind_private(path: &Path) -> Result<UnixListener> {
+async fn bind_private(path: &Path, allowed_group: Option<u32>) -> Result<UnixListener> {
     anyhow::ensure!(
         path.is_absolute(),
         "KNX management socket path must be absolute"
@@ -33,9 +33,19 @@ async fn bind_private(path: &Path) -> Result<UnixListener> {
         metadata.uid() == rustix::process::geteuid().as_raw(),
         "KNX socket directory must be owned by the server user"
     );
+    let (directory_mode, socket_mode) = match allowed_group {
+        Some(group) => {
+            anyhow::ensure!(
+                metadata.gid() == group,
+                "KNX socket directory has the wrong management group"
+            );
+            (0o710, 0o660)
+        }
+        None => (0o700, 0o600),
+    };
     anyhow::ensure!(
-        metadata.mode() & 0o777 == 0o700,
-        "KNX socket directory must have mode 0700"
+        metadata.mode() & 0o777 == directory_mode,
+        "KNX socket directory has unsafe permissions"
     );
     // An attacker able to rename an ancestor could replace the validated directory
     // between inspection and bind. Root-owned sticky temporary directories are safe.
@@ -73,7 +83,7 @@ async fn bind_private(path: &Path) -> Result<UnixListener> {
         Err(error) => return Err(error).context("cannot inspect KNX management socket"),
     }
     let listener = UnixListener::bind(path).context("cannot bind KNX management socket")?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(socket_mode))
         .context("cannot restrict KNX management socket")?;
     Ok(listener)
 }
@@ -83,7 +93,15 @@ pub(super) async fn start_from_environment(state: SharedState) -> Result<Option<
         return Ok(None);
     };
     let path = std::path::PathBuf::from(path);
-    let listener = bind_private(&path).await?;
+    let allowed_group = std::env::var("SNAPDOG_KNX_LOCAL_GROUP")
+        .ok()
+        .map(|value| {
+            value
+                .parse::<u32>()
+                .context("invalid KNX local management group")
+        })
+        .transpose()?;
+    let listener = bind_private(&path, allowed_group).await?;
     let app = routes::knx::local_router(state);
     tracing::info!(path = %path.display(), "Local KNX management socket listening");
     Ok(Some(AbortOnDrop(tokio::spawn(async move {
@@ -102,18 +120,35 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let path = dir.path().join("knx-control.sock");
-        let listener = bind_private(&path).await.unwrap();
+        let listener = bind_private(&path, None).await.unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
-        assert!(bind_private(&path).await.is_err());
+        assert!(bind_private(&path, None).await.is_err());
         drop(listener);
-        let listener = bind_private(&path).await.unwrap(); // stale socket is recoverable
+        let listener = bind_private(&path, None).await.unwrap(); // stale socket is recoverable
         drop(listener);
         std::fs::remove_file(&path).unwrap();
         std::fs::write(&path, b"keep").unwrap();
-        assert!(bind_private(&path).await.is_err());
+        assert!(bind_private(&path, None).await.is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"keep");
         std::fs::remove_file(&path).unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(bind_private(&path).await.is_err());
+        assert!(bind_private(&path, None).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn group_access_is_explicit_and_never_grants_world_access() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o710)).unwrap();
+        let path = dir.path().join("knx-control.sock");
+        let gid = std::fs::metadata(dir.path()).unwrap().gid();
+        assert!(bind_private(&path, None).await.is_err());
+        assert!(
+            bind_private(&path, Some(gid.wrapping_add(1)))
+                .await
+                .is_err()
+        );
+        let socket = bind_private(&path, Some(gid)).await.unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o660);
+        drop(socket);
     }
 }
