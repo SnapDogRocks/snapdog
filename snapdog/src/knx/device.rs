@@ -3004,7 +3004,7 @@ mod tests {
         assert!(ets_programmed(&bau));
         let parsed = app_parameters(&mut bau).unwrap();
         assert_eq!(zones_of(&parsed), 2);
-        assert!(parsed.mqtt_username.is_empty());
+        assert_eq!(parsed.mqtt_username, "");
 
         let saved = persisted_state(&mut bau);
         assert_eq!(persisted_application_layout(&saved), 14);
