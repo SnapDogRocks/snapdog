@@ -428,7 +428,7 @@ fn write_atomically_with_mode(
         file.sync_all()?;
         drop(file);
         std::fs::rename(&tmp, path)?;
-        // Make the rename itself durable. Not every platform can open a directory.
+        // A successful file fsync is not enough: the directory entry must also be durable.
         #[cfg(unix)]
         if let Some(dir) = path.parent().map(|d| {
             if d.as_os_str().is_empty() {
@@ -436,9 +436,8 @@ fn write_atomically_with_mode(
             } else {
                 d
             }
-        }) && let Ok(dir) = std::fs::File::open(dir)
-        {
-            let _ = dir.sync_all();
+        }) {
+            std::fs::File::open(dir)?.sync_all()?;
         }
         Ok(())
     })();
@@ -1697,15 +1696,13 @@ async fn bau_task_loop(task: &mut DeviceTask, mut server: DeviceServer) -> LoopE
                             }
                         }
                     } else {
-                        if let Some(path) = persist_path.as_deref()
-                            && let Err(e) = persist_before_restart(bau, Some(path), *config_ia)
-                        {
-                            memory_dirty = true;
-                            tracing::error!(error = %format_args!("{e:#}"), "ETS programming was not persisted");
+                        match persist_before_restart(bau, persist_path.as_deref(), *config_ia) {
+                            Ok(()) => tracing::info!("ETS programming persisted — restart snapdog to apply the new parameters"),
+                            Err(e) => {
+                                memory_dirty = persist_path.is_some();
+                                tracing::error!(error = %format_args!("{e:#}"), "ETS programming was not persisted");
+                            }
                         }
-                        tracing::info!(
-                            "ETS programming complete — restart snapdog to apply the new parameters"
-                        );
                     }
                 }
 
@@ -3358,6 +3355,29 @@ mod tests {
             .is_err()
         );
         assert!(load_memory(&path).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restart_rejects_an_unflushable_directory_entry() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if rustix::process::geteuid().as_raw() == 0 {
+            return; // root may bypass directory read permissions
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("knx-memory.bin");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o300)).unwrap();
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        let result = persist_before_restart(&mut bau, Some(&path), 0x1164);
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(
+            result.is_err(),
+            "restart must not proceed when the rename cannot be synced"
+        );
+        assert!(
+            path.exists(),
+            "rename may have happened even though durability is unknown"
+        );
     }
 
     #[test]

@@ -196,6 +196,9 @@ repeat. The REST API keeps its own repeat toggle, which cycles off, playlist, tr
 
 `knx-memory.bin` under `[system].state_dir` holds the ETS tables, application state,
 parameters and individual address. The same file is read at startup and written by the device.
+On Unix, saving succeeds only after syncing both the file and its containing directory;
+if either fails, the ETS-triggered restart is refused. A failed directory sync after a
+rename means the file may exist, but its durability is not confirmed.
 An existing file at the previous working-directory location stops startup with a migration
 message. Back up the file, resolve any conflict with an existing destination, and move it
 to the state directory with owner-only permissions before starting the service.
