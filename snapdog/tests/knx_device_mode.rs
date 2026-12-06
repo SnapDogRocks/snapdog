@@ -765,6 +765,9 @@ async fn file_bootstrap_uses_persisted_ets_parameters() {
     let broker = b"mqtt.example:1883";
     programming.params[mem::GLOBAL_MQTT_BROKER..mem::GLOBAL_MQTT_BROKER + broker.len()]
         .copy_from_slice(broker);
+    let password = b"test-secret";
+    programming.params[mem::GLOBAL_MQTT_PASS..mem::GLOBAL_MQTT_PASS + password.len()]
+        .copy_from_slice(password);
     let file = tmp.path().join("snapdog.toml");
     std::fs::write(&file, format!("name = 'Installation'\n[system]\nstate_dir = {:?}\n[mqtt]\nbroker = 42\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
     let unprogrammed =
@@ -783,6 +786,21 @@ async fn file_bootstrap_uses_persisted_ets_parameters() {
 
     let loaded = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
     assert!(loaded.ets_application_active);
+    if std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|value| value.is_empty()) {
+        assert!(loaded.ets_mqtt_password_ignored);
+        assert!(
+            loaded
+                .notices
+                .iter()
+                .any(|notice| notice.message.contains("ETS MQTT password is ignored"))
+        );
+        assert!(
+            loaded
+                .notices
+                .iter()
+                .all(|notice| !notice.message.contains("test-secret"))
+        );
+    }
     assert_eq!(loaded.zones.len(), 2);
     assert_eq!(loaded.name, "Installation");
     assert_eq!(loaded.zones[0].name, "Zone 1");

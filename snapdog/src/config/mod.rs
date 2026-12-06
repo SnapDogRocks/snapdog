@@ -341,17 +341,19 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
         validate_knx_configuration_source(&raw)?;
         let device = raw.knx.as_ref().is_some_and(|k| k.role == KnxRole::Device);
         let mut ets_applied = false;
+        let mut ets_mqtt_password_ignored = false;
         if let Some(knx) = raw.knx.as_ref().filter(|k| k.role == KnxRole::Device) {
             validate_knx_role(knx)?;
             validate_knx_addresses(&raw)?;
             let _ = expand_paths(&mut raw, &|p| Path::new(p).exists());
             let address = raw.knx.as_ref().and_then(|k| k.individual_address.clone());
-            (raw, ets_applied) =
+            (raw, ets_applied, ets_mqtt_password_ignored) =
                 crate::knx::ets_device_config_with_source(raw, address.as_deref())?;
         }
         let mut config = load_raw_inner(raw, device, overrides)
             .with_context(|| format!("Failed to load {}", path.display()))?;
         config.ets_application_active = ets_applied;
+        note_ignored_ets_mqtt_password(&mut config, ets_mqtt_password_ignored);
         for notice in notices {
             config.warn(notice);
         }
@@ -365,13 +367,22 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
         );
         Ok(config)
     } else {
-        let (raw, ets_applied) = crate::knx::ets_device_config_with_source(
-            FileConfig::default(),
-            overrides.knx_device.as_deref(),
-        )?;
+        let (raw, ets_applied, ets_mqtt_password_ignored) =
+            crate::knx::ets_device_config_with_source(
+                FileConfig::default(),
+                overrides.knx_device.as_deref(),
+            )?;
         let mut config = load_raw_inner(raw, true, overrides)?;
         config.ets_application_active = ets_applied;
+        note_ignored_ets_mqtt_password(&mut config, ets_mqtt_password_ignored);
         Ok(config)
+    }
+}
+
+fn note_ignored_ets_mqtt_password(config: &mut AppConfig, ignored: bool) {
+    config.ets_mqtt_password_ignored = ignored;
+    if ignored {
+        config.warn("The ETS MQTT password is ignored because ETS has no username field. Set SNAPDOG_MQTT_USERNAME to use it; MQTT may otherwise connect without authentication.");
     }
 }
 
@@ -604,6 +615,7 @@ fn load_raw_inner(
 
     let mut config = AppConfig {
         ets_application_active: false,
+        ets_mqtt_password_ignored: false,
         name,
         system: raw.system,
         audio: raw.audio,

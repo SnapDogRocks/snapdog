@@ -40,7 +40,7 @@ const DEFAULT_IA: &str = crate::config::DEFAULT_KNX_DEVICE_ADDRESS;
 ///
 /// Returns an error if the individual address or persisted ETS state is invalid or inaccessible.
 pub fn ets_device_config(base: FileConfig, addr: Option<&str>) -> anyhow::Result<FileConfig> {
-    ets_device_config_with_source(base, addr).map(|(config, _)| config)
+    ets_device_config_with_source(base, addr).map(|(config, _, _)| config)
 }
 
 /// Also report whether a complete ETS configuration replaced the bootstrap settings.
@@ -51,20 +51,23 @@ pub fn ets_device_config(base: FileConfig, addr: Option<&str>) -> anyhow::Result
 pub fn ets_device_config_with_source(
     base: FileConfig,
     addr: Option<&str>,
-) -> anyhow::Result<(FileConfig, bool)> {
+) -> anyhow::Result<(FileConfig, bool, bool)> {
     if base
         .knx
         .as_ref()
         .is_some_and(|k| k.persist_ets_config == Some(false))
     {
-        return Ok((base, false));
+        return Ok((base, false, false));
     }
     let ia = IndividualAddress::from_str(addr.unwrap_or(DEFAULT_IA))
         .map_err(|e| anyhow::anyhow!("Invalid KNX individual address: {e}"))?;
     let path = ets_memory_path(&base.system.state_dir)?;
     let Some(ets) = load_persisted_ets_params(ia, &path)? else {
-        return Ok((base, false));
+        return Ok((base, false, false));
     };
+    let mqtt_password_ignored = !ets.mqtt_broker.trim().is_empty()
+        && !ets.mqtt_pass.trim().is_empty()
+        && std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|v| v.is_empty());
     // Keep host-level bootstrap and HTTP security settings, but never mix the
     // application's zones, clients, sources or audio settings from TOML with ETS.
     let bootstrap = FileConfig {
@@ -82,7 +85,7 @@ pub fn ets_device_config_with_source(
         radios = cfg.radio.len(),
         "Applied ETS-programmed parameters as configuration"
     );
-    Ok((cfg, true))
+    Ok((cfg, true, mqtt_password_ignored))
 }
 
 /// Map the raw ETS `log_level` byte to a [`LogLevel`]. Must match the xtask
@@ -176,10 +179,6 @@ fn ets_mqtt_config(ets: &EtsParams, username_in_env: bool) -> MqttConfig {
     let base_topic = normalize_base_topic(&or_else(&ets.mqtt_topic, || "snapdog".to_string()));
     let mut password = ets.mqtt_pass.trim().to_string();
     if !password.is_empty() && !username_in_env {
-        tracing::warn!(
-            "The ETS MQTT password is ignored: ETS has no username field. Set the \
-             SNAPDOG_MQTT_USERNAME environment variable to use it"
-        );
         password.clear();
     }
     MqttConfig {

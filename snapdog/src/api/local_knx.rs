@@ -240,6 +240,7 @@ mod tests {
         .await;
         assert_eq!(effective["zones"][0]["name"], "Room");
         assert_eq!(effective["source"], "bootstrap");
+        assert_eq!(effective["mqtt_password_ignored"], false);
         assert_eq!(effective["radio_names"][0], "Station");
         assert!(!effective.to_string().contains("secret-test"));
         let (head, result) = request(&socket, "PUT /programming-mode HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntrue").await;

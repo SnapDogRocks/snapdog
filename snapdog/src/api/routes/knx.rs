@@ -54,6 +54,7 @@ pub fn local_router(state: SharedState) -> Router {
 #[derive(serde::Serialize)]
 struct EffectiveConfiguration {
     source: &'static str,
+    mqtt_password_ignored: bool,
     http_port: u16,
     tls_enabled: bool,
     sample_rate: u32,
@@ -98,6 +99,7 @@ async fn get_local_effective_configuration(
         } else {
             "bootstrap"
         },
+        mqtt_password_ignored: config.ets_mqtt_password_ignored,
         http_port: config.http.port,
         tls_enabled: config.http.tls_cert.is_some() && config.http.tls_key.is_some(),
         sample_rate: config.audio.sample_rate,
