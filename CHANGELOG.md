@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.38.0](https://github.com/SnapDogRocks/snapdog/compare/v0.37.2...v0.38.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **knx:** ETS device mode rejects TOML group addresses, gateway URLs, and disabled ETS persistence. Remove device-mode group addresses and program them in ETS, or select client mode with a gateway URL. Back up existing ETS state and follow the KNX migration guide before upgrading.
+
+### Features
+
+* **knx:** separate gateway and ETS device configuration ([#638](https://github.com/SnapDogRocks/snapdog/issues/638)) ([cc130e7](https://github.com/SnapDogRocks/snapdog/commit/cc130e7b8d5a975c699e61d1b8b9da0ed3978be5))
+
 ## [0.37.2](https://github.com/SnapDogRocks/snapdog/compare/v0.37.1...v0.37.2) (2026-11-28)
 
 
