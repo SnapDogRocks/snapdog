@@ -55,6 +55,7 @@ pub fn local_router(state: SharedState) -> Router {
 struct EffectiveConfiguration {
     source: &'static str,
     mqtt_password_ignored: bool,
+    mqtt_configuration_invalid: bool,
     http_port: u16,
     tls_enabled: bool,
     sample_rate: u32,
@@ -100,6 +101,7 @@ async fn get_local_effective_configuration(
             "bootstrap"
         },
         mqtt_password_ignored: config.ets_mqtt_password_ignored,
+        mqtt_configuration_invalid: config.mqtt_problem.is_some(),
         http_port: config.http.port,
         tls_enabled: config.http.tls_cert.is_some() && config.http.tls_key.is_some(),
         sample_rate: config.audio.sample_rate,

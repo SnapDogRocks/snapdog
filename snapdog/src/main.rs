@@ -249,10 +249,10 @@ pub async fn run_app() -> Result<()> {
 
     if let Some(version) = cli.verify_knx_os_contract {
         anyhow::ensure!(
-            version == 3,
+            version == 4,
             "unsupported KNX OS contract version {version}"
         );
-        println!("SNAPDOG_KNX_OS_CONTRACT_3");
+        println!("SNAPDOG_KNX_OS_CONTRACT_4");
         return Ok(());
     }
 

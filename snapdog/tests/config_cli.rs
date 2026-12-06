@@ -6,14 +6,14 @@ use std::process::Command;
 #[test]
 fn knx_os_contract_can_be_checked_without_starting_services() {
     let output = Command::new(env!("CARGO_BIN_EXE_snapdog"))
-        .args(["--verify-knx-os-contract", "3"])
+        .args(["--verify-knx-os-contract", "4"])
         .output()
         .unwrap();
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"SNAPDOG_KNX_OS_CONTRACT_3\n");
+    assert_eq!(output.stdout, b"SNAPDOG_KNX_OS_CONTRACT_4\n");
     assert_eq!(output.stderr, [] as [u8; 0]);
     let old = Command::new(env!("CARGO_BIN_EXE_snapdog"))
-        .args(["--verify-knx-os-contract", "2"])
+        .args(["--verify-knx-os-contract", "3"])
         .output()
         .unwrap();
     assert!(!old.status.success());
