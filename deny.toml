@@ -40,6 +40,11 @@ ignore = [
     # directly, and oauth2 (librespot) pulls it in as well. Replacing it is a separate migration
     # (for example to jiff); revisit then.
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no safe upgrade; used directly and by oauth2; remove once snapdog and its dependencies have moved off chrono" },
+
+    # shairplay 0.13 selects dalek 4.1.3. RustSec confirms that its affected
+    # AVX-512 backend requires Rust nightly; our builds pin stable and the
+    # release matrix additionally forces the unaffected serial backend.
+    { id = "RUSTSEC-2026-0620", reason = "shairplay 0.13 requires dalek 4.1.3; stable Rust excludes its affected backend and official releases force serial; remove when shairplay can use dalek >=5.1.0" },
 ]
 
 [licenses]
@@ -82,6 +87,9 @@ multiple-versions = "warn"
 # default.
 wildcards = "allow"
 highlight = "all"
+deny = [
+    { name = "curve25519-dalek", version = ">4.1.3, <5.1.0", reason = "RUSTSEC-2026-0620: review backend selection before changing the affected dalek version" },
+]
 
 [sources]
 unknown-registry = "deny"
