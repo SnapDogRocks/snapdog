@@ -66,12 +66,44 @@ const ETS_MEMORY_PATH: &str = "knx-memory.bin";
 /// Refuse to silently abandon or overwrite state written by the old CWD-based path.
 pub(super) fn ets_memory_path(state_dir: &str) -> Result<PathBuf> {
     let cwd = std::env::current_dir().context("cannot determine legacy ETS state directory")?;
+    #[cfg(unix)]
+    if let Some((dir, group)) = shared_ets_directory()? {
+        validate_shared_ets_directory(&dir, group, 0)?;
+        let target = std::fs::canonicalize(dir)?.join(ETS_MEMORY_PATH);
+        ensure_no_other_ets_state(state_dir, &cwd, &target)?;
+        validate_shared_ets_file(&target, group)?;
+        return Ok(target);
+    }
     ets_memory_path_at(state_dir, &cwd)
 }
 
+#[cfg(unix)]
+fn validate_shared_ets_file(path: &std::path::Path, group: u32) -> Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).context("cannot inspect shared ETS state"),
+    };
+    anyhow::ensure!(
+        metadata.is_file()
+            && !metadata.file_type().is_symlink()
+            && metadata.nlink() == 1
+            && metadata.gid() == group
+            && metadata.mode() & 0o7777 == 0o640,
+        "shared ETS state must be a regular file with one link, the configured group and mode 0640"
+    );
+    Ok(())
+}
+
 fn ets_memory_path_at(state_dir: &str, cwd: &std::path::Path) -> Result<PathBuf> {
+    let target = standard_ets_path(state_dir, cwd)?;
+    ensure_no_other_ets_state(state_dir, cwd, &target)?;
+    Ok(target)
+}
+
+fn standard_ets_path(state_dir: &str, cwd: &std::path::Path) -> Result<PathBuf> {
     let cwd = std::fs::canonicalize(cwd).context("cannot resolve legacy ETS state directory")?;
-    let legacy = cwd.join(ETS_MEMORY_PATH);
     let dir = PathBuf::from(state_dir);
     let dir = if dir.is_absolute() {
         dir
@@ -79,19 +111,81 @@ fn ets_memory_path_at(state_dir: &str, cwd: &std::path::Path) -> Result<PathBuf>
         cwd.join(dir)
     };
     let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
-    let target = dir.join(ETS_MEMORY_PATH);
-    if legacy != target
-        && legacy
-            .try_exists()
-            .context("cannot check legacy ETS state")?
-    {
-        anyhow::bail!(
-            "Legacy ETS state exists at {}; back it up and move it to {} before starting. If both files exist, resolve the conflict manually; neither file was changed.",
-            legacy.display(),
-            target.display()
+    Ok(dir.join(ETS_MEMORY_PATH))
+}
+
+fn ensure_no_other_ets_state(
+    state_dir: &str,
+    cwd: &std::path::Path,
+    target: &std::path::Path,
+) -> Result<()> {
+    let legacy = std::fs::canonicalize(cwd)?.join(ETS_MEMORY_PATH);
+    for old in [legacy, standard_ets_path(state_dir, cwd)?] {
+        if old != target && path_exists_without_following(&old)? {
+            anyhow::bail!(
+                "Legacy ETS state exists at {}; back it up and move it to {} before starting. If both files exist, resolve the conflict manually; neither file was changed.",
+                old.display(),
+                target.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn path_exists_without_following(path: &std::path::Path) -> Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error).context("cannot check existing ETS state"),
+    }
+}
+
+#[cfg(unix)]
+fn shared_ets_directory() -> Result<Option<(PathBuf, u32)>> {
+    match (
+        std::env::var_os("SNAPDOG_KNX_STATE_DIR"),
+        std::env::var_os("SNAPDOG_KNX_STATE_GROUP"),
+    ) {
+        (None, None) => Ok(None),
+        (Some(dir), Some(group)) => {
+            let group = group
+                .to_str()
+                .context("invalid KNX state group")?
+                .parse::<u32>()
+                .context("invalid KNX state group")?;
+            Ok(Some((PathBuf::from(dir), group)))
+        }
+        _ => {
+            anyhow::bail!("SNAPDOG_KNX_STATE_DIR and SNAPDOG_KNX_STATE_GROUP must be set together")
+        }
+    }
+}
+
+#[cfg(unix)]
+fn validate_shared_ets_directory(dir: &std::path::Path, group: u32, owner: u32) -> Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+    anyhow::ensure!(
+        dir.is_absolute(),
+        "shared KNX state directory must be absolute"
+    );
+    let metadata =
+        std::fs::symlink_metadata(dir).context("cannot inspect shared KNX state directory")?;
+    anyhow::ensure!(
+        metadata.is_dir()
+            && !metadata.file_type().is_symlink()
+            && metadata.uid() == owner
+            && metadata.gid() == group
+            && metadata.mode() & 0o7777 == 0o2770,
+        "shared KNX state directory must be owned by root and the configured group, with mode 2770"
+    );
+    for ancestor in std::fs::canonicalize(dir)?.ancestors().skip(1) {
+        let entry = std::fs::metadata(ancestor).context("cannot inspect KNX state ancestor")?;
+        anyhow::ensure!(
+            entry.uid() == 0 && (entry.mode() & 0o022 == 0 || entry.mode() & 0o1000 != 0),
+            "untrusted KNX state directory ancestor"
         );
     }
-    Ok(target)
+    Ok(())
 }
 
 // ── Persistence format ────────────────────────────────────────
@@ -234,10 +328,41 @@ fn persist_generation(
 }
 
 /// Replace `path` with `buf` so that a crash leaves either the old or the new file: a temp file
-/// of its own (two writers never share one), written with owner-only permissions (the file holds
-/// the MQTT, `AirPlay` and Subsonic passwords, the PSK and the API keys ETS parameters carry),
+/// of its own (two writers never share one), written with owner-only permissions by default (the
+/// file holds the MQTT, `AirPlay` and Subsonic passwords, the PSK and API keys). An explicitly
+/// configured, protected shared directory allows its dedicated group to read the file,
 /// flushed to disk, renamed over the target, and the rename flushed through the directory.
 fn write_atomically(path: &std::path::Path, buf: &[u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    let shared = shared_ets_directory().map_err(std::io::Error::other)?;
+    #[cfg(unix)]
+    let mode = if let Some((dir, group)) = shared {
+        validate_shared_ets_directory(&dir, group, 0).map_err(std::io::Error::other)?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| std::io::Error::other("ETS state has no parent"))?;
+        if std::fs::canonicalize(parent)? != std::fs::canonicalize(dir)? {
+            return Err(std::io::Error::other(
+                "ETS state is outside the configured shared directory",
+            ));
+        }
+        0o640
+    } else {
+        0o600
+    };
+    write_atomically_with_mode(
+        path,
+        buf,
+        #[cfg(unix)]
+        mode,
+    )
+}
+
+fn write_atomically_with_mode(
+    path: &std::path::Path,
+    buf: &[u8],
+    #[cfg(unix)] mode: u32,
+) -> std::io::Result<()> {
     use std::io::Write as _;
 
     static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -251,7 +376,7 @@ fn write_atomically(path: &std::path::Path, buf: &[u8]) -> std::io::Result<()> {
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
             options.open(&tmp)
         };
         let mut file = match open() {
@@ -263,6 +388,19 @@ fn write_atomically(path: &std::path::Path, buf: &[u8]) -> std::io::Result<()> {
             }
             other => other?,
         };
+        #[cfg(unix)]
+        if mode == 0o640 {
+            use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+            let parent = path
+                .parent()
+                .ok_or_else(|| std::io::Error::other("ETS state has no parent"))?;
+            if file.metadata()?.gid() != std::fs::metadata(parent)?.gid() {
+                return Err(std::io::Error::other(
+                    "ETS state file did not inherit the directory group",
+                ));
+            }
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        }
         file.write_all(buf)?;
         file.sync_all()?;
         drop(file);
@@ -3138,6 +3276,73 @@ mod tests {
         std::fs::write(&target, b"new").unwrap();
         assert!(ets_memory_path_at(state.path().to_str().unwrap(), cwd.path()).is_err());
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn shared_ets_state_requires_protected_directory_and_restricts_file_access() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
+        let dir = tempfile::Builder::new()
+            .prefix("snapdog-knx-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let group = std::fs::metadata(dir.path()).unwrap().gid();
+        let owner = std::fs::metadata(dir.path()).unwrap().uid();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o2770)).unwrap();
+        validate_shared_ets_directory(dir.path(), group, owner).unwrap();
+        assert!(validate_shared_ets_directory(dir.path(), group.wrapping_add(1), owner).is_err());
+        let path = dir.path().join(ETS_MEMORY_PATH);
+        write_atomically_with_mode(&path, b"secret", 0o640).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o640);
+        validate_shared_ets_file(&path, group).unwrap();
+        let hardlink = dir.path().join("hardlink");
+        std::fs::hard_link(&path, &hardlink).unwrap();
+        assert!(validate_shared_ets_file(&path, group).is_err());
+        std::fs::remove_file(hardlink).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(validate_shared_ets_file(&path, group).is_err());
+        let link = dir.path().with_extension("link");
+        symlink(dir.path(), &link).unwrap();
+        assert!(validate_shared_ets_directory(&link, group, owner).is_err());
+        std::fs::remove_file(link).unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o2777)).unwrap();
+        assert!(validate_shared_ets_directory(dir.path(), group, owner).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn explicitly_shared_ets_file_is_group_readable_but_not_world_readable() {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(ETS_MEMORY_PATH);
+        write_atomically_with_mode(&path, b"secret", 0o640).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o640);
+        validate_shared_ets_file(&path, std::fs::metadata(dir.path()).unwrap().gid()).unwrap();
+    }
+
+    #[test]
+    fn shared_ets_location_refuses_existing_standard_state() {
+        let cwd = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let shared = tempfile::tempdir().unwrap();
+        let target = std::fs::canonicalize(shared.path())
+            .unwrap()
+            .join(ETS_MEMORY_PATH);
+        let state_dir = state.path().to_str().unwrap();
+        ensure_no_other_ets_state(state_dir, cwd.path(), &target).unwrap();
+        std::fs::write(state.path().join(ETS_MEMORY_PATH), b"existing").unwrap();
+        assert!(ensure_no_other_ets_state(state_dir, cwd.path(), &target).is_err());
+        assert!(!target.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_legacy_ets_symlink_does_not_get_ignored() {
+        use std::os::unix::fs::symlink;
+        let cwd = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        symlink("missing", cwd.path().join(ETS_MEMORY_PATH)).unwrap();
+        assert!(ets_memory_path_at(state.path().to_str().unwrap(), cwd.path()).is_err());
     }
 
     #[test]

@@ -153,7 +153,8 @@ device has been programmed, built-in defaults are used.
 A TOML bootstrap can instead supply the device address, state directory, network and HTTP
 security settings. Once programmed, ETS supplies the application settings. Device mode
 rejects TOML group addresses; use client mode and a gateway when addresses are managed
-in TOML. ETS state is stored in `[system].state_dir/knx-memory.bin`. Before upgrading,
+in TOML. ETS state is normally stored in `[system].state_dir/knx-memory.bin`; appliance
+deployments may explicitly configure a protected shared directory. Before upgrading,
 back up any existing working-directory `knx-memory.bin` and move it to the state directory;
 SnapDog refuses to start while an ambiguous legacy file remains. See
 [KNX bridge persistence](docs/knx-bridge.md#persistence).

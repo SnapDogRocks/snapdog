@@ -200,6 +200,17 @@ An existing file at the previous working-directory location stops startup with a
 message. Back up the file, resolve any conflict with an existing destination, and move it
 to the state directory with owner-only permissions before starting the service.
 
+On Unix, an appliance can opt into a dedicated shared ETS directory by setting both
+`SNAPDOG_KNX_STATE_DIR` (absolute path) and `SNAPDOG_KNX_STATE_GROUP` (numeric GID).
+The directory must be a real root-owned directory, owned by that group, with mode
+`2770`; its ancestors must not be replaceable by untrusted users. ETS files are
+written with mode `0640` and inherit that group. Only grant membership to processes
+that may read ETS credentials and change the device configuration. Startup fails if
+the directory or an existing file has unsafe permissions, or if an ETS file remains
+in the normal state directory or the old working directory. Back up and explicitly
+move such a file to the shared directory, set its group and mode `0640`, and resolve
+any conflicting copies before restarting. Never overwrite an existing destination.
+
 With a TOML bootstrap in device mode, ETS supplies the application settings after a
 download. The bootstrap retains system, network, KNX and HTTP settings; ETS overrides
 the log level, KNX heartbeat, HTTP port and any non-empty programmed API keys. Until the first download the bootstrap
