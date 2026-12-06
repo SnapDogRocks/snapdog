@@ -327,8 +327,12 @@ fn without_comments(source: &str) -> String {
         .join("\n")
 }
 
-/// Every `(VERB, path)` registered by the `.route(..)` calls in one source file.
 fn registered_in(file: &str, source: &str) -> Vec<(String, String)> {
+    registered_on_surface(file, source, false)
+}
+
+/// Parse routes on both surfaces, but only report routes from the requested one.
+fn registered_on_surface(file: &str, source: &str, want_local: bool) -> Vec<(String, String)> {
     let source = &without_comments(source);
     let mut found = Vec::new();
     let bytes = source.as_bytes();
@@ -349,11 +353,18 @@ fn registered_in(file: &str, source: &str) -> Vec<(String, String)> {
                     .map(|rest| rest.split('(').next().unwrap_or("").to_string())
             })
             .unwrap_or_default();
-        let prefix = ROUTERS
-            .iter()
-            .find(|(f, func, _)| *f == file && *func == header)
-            .unwrap_or_else(|| panic!("{file}: `.route` in fn `{header}` is not listed in ROUTERS"))
-            .2;
+        let is_local = file == "routes/knx.rs" && header == "local_router";
+        let prefix = if is_local {
+            ""
+        } else {
+            ROUTERS
+                .iter()
+                .find(|(f, func, _)| *f == file && *func == header)
+                .unwrap_or_else(|| {
+                    panic!("{file}: `.route` in fn `{header}` is not listed in ROUTERS")
+                })
+                .2
+        };
 
         // `"<path>"`, then the handler chain up to the call's closing parenthesis.
         let rest = &source[search_from..];
@@ -417,8 +428,31 @@ fn registered_in(file: &str, source: &str) -> Vec<(String, String)> {
             "{file}: `.route(\"{path}\", {chain})` has no verb the scanner knows ({VERBS:?}); \
              extend the scanner rather than leave the route unchecked"
         );
+        if is_local != want_local {
+            found.truncate(before);
+        }
     }
     found
+}
+
+#[test]
+fn knx_local_router_exposes_only_the_unix_socket_contract() {
+    let source = include_str!("../src/api/routes/knx.rs");
+    let local_transport = include_str!("../src/api/local_knx.rs");
+
+    assert!(local_transport.contains("routes::knx::local_router("));
+    assert!(!API_MOD.contains("local_router("));
+    let mut routes = registered_on_surface("routes/knx.rs", source, true);
+    routes.sort();
+    assert_eq!(
+        routes,
+        [
+            ("GET".to_string(), "/device-status".to_string()),
+            ("GET".to_string(), "/effective-configuration".to_string()),
+            ("GET".to_string(), "/programming-mode".to_string()),
+            ("PUT".to_string(), "/programming-mode".to_string()),
+        ]
+    );
 }
 
 /// Every operation the routers serve, documented or not.
