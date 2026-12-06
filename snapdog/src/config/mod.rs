@@ -2944,12 +2944,18 @@ mod cli_override_tests {
 
     #[test]
     fn knx_device_switches_a_section_without_url_to_device_mode() {
-        // Group addresses only, no gateway URL: client mode refuses it without the flag.
-        let file = "[knx]\n[zone.knx]\nvolume = \"1/1/1\"\n";
+        let file = "[knx]\n";
         let without_flag = load(file, &Overrides::default()).unwrap_err();
         assert!(format!("{without_flag:#}").contains("requires 'url'"));
         let config = load(file, &device()).unwrap();
         assert_eq!(config.knx.unwrap().role, KnxRole::Device);
+    }
+
+    #[test]
+    fn knx_device_flag_does_not_override_toml_group_address_exclusivity() {
+        let file = "[knx]\n[zone.knx]\nvolume = \"1/1/1\"\n";
+        let error = load(file, &device()).unwrap_err();
+        assert!(format!("{error:#}").contains("cannot be combined with TOML group addresses"));
     }
 
     #[test]
