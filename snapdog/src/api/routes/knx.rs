@@ -34,7 +34,7 @@ pub fn router(state: SharedState) -> Router {
 
 /// Local management exposes only the device controls; file permissions are the access boundary.
 #[cfg(unix)]
-pub(crate) fn local_router(state: SharedState) -> Router {
+pub fn local_router(state: SharedState) -> Router {
     Router::new()
         .route("/device-status", get(get_device_status))
         .route(

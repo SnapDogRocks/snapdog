@@ -340,8 +340,8 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
         let notices = apply_overrides(&mut raw, overrides)?;
         validate_knx_configuration_source(&raw)?;
         let device = raw.knx.as_ref().is_some_and(|k| k.role == KnxRole::Device);
-        if device {
-            validate_knx_role(raw.knx.as_ref().expect("device mode has a KNX section"))?;
+        if let Some(knx) = raw.knx.as_ref().filter(|k| k.role == KnxRole::Device) {
+            validate_knx_role(knx)?;
             validate_knx_addresses(&raw)?;
             let _ = expand_paths(&mut raw, &|p| Path::new(p).exists());
             let address = raw.knx.as_ref().and_then(|k| k.individual_address.clone());

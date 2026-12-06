@@ -36,6 +36,10 @@ const DEFAULT_IA: &str = crate::config::DEFAULT_KNX_DEVICE_ADDRESS;
 /// are used. `addr` is the CLI-provided individual address. This is the boot-time
 /// half of RFC KEA-0004 — the returned `FileConfig` is resolved by the normal
 /// `config::load_raw_no_validate` pipeline.
+///
+/// # Errors
+///
+/// Returns an error if the individual address or persisted ETS state is invalid or inaccessible.
 pub fn ets_device_config(base: FileConfig, addr: Option<&str>) -> anyhow::Result<FileConfig> {
     if base
         .knx
