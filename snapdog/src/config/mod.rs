@@ -382,7 +382,7 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
 fn note_ignored_ets_mqtt_password(config: &mut AppConfig, ignored: bool) {
     config.ets_mqtt_password_ignored = ignored;
     if ignored {
-        config.warn("The ETS MQTT password is ignored because ETS has no username field. Set SNAPDOG_MQTT_USERNAME to use it; MQTT may otherwise connect without authentication.");
+        config.warn("The ETS MQTT password is ignored because no MQTT username is configured. Program a username in ETS v15 or set SNAPDOG_MQTT_USERNAME; MQTT may otherwise connect without authentication.");
     }
 }
 

@@ -67,6 +67,8 @@ pub fn ets_device_config_with_source(
     };
     let mqtt_password_ignored = !ets.mqtt_broker.trim().is_empty()
         && !ets.mqtt_pass.trim().is_empty()
+        && ets.mqtt_username.trim().is_empty()
+        && !ets.mqtt_username_supported
         && std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|v| v.is_empty());
     // Keep host-level bootstrap and HTTP security settings, but never mix the
     // application's zones, clients, sources or audio settings from TOML with ETS.
@@ -166,23 +168,28 @@ fn presence_source(ets: &EtsParams, zone: usize) -> Option<PresenceSource> {
 
 /// The `[mqtt]` section for the ETS-programmed broker.
 ///
-/// ETS has no fields for a username or for TLS files: those come from the
-/// `SNAPDOG_MQTT_USERNAME`, `_CA_FILE`, `_CLIENT_CERT` and `_CLIENT_KEY`
-/// environment variables. A TLS broker is selected by the scheme in the ETS broker
+/// ETS v15 provides a username; TLS files still come from the
+/// `SNAPDOG_MQTT_CA_FILE`, `_CLIENT_CERT` and `_CLIENT_KEY` environment variables.
+/// A TLS broker is selected by the scheme in the ETS broker
 /// field (`mqtts://host:8883` fits its 40 bytes for host names up to 27 characters).
 ///
-/// The ETS password has always been ignored, because without a username it never
-/// reached the broker. It still is, unless a username is given, so that a device
-/// programmed years ago keeps connecting as it did; the config loader would
-/// otherwise refuse a password without a username.
+/// The legacy v14 product has no username. Preserve its previous behaviour unless
+/// a username is provided by the environment; the configuration loader otherwise
+/// rejects a password without a username. Environment overrides still win.
 fn ets_mqtt_config(ets: &EtsParams, username_in_env: bool) -> MqttConfig {
     let base_topic = normalize_base_topic(&or_else(&ets.mqtt_topic, || "snapdog".to_string()));
     let mut password = ets.mqtt_pass.trim().to_string();
-    if !password.is_empty() && !username_in_env {
+    let username = ets.mqtt_username.trim().to_string();
+    if !password.is_empty()
+        && username.is_empty()
+        && !username_in_env
+        && !ets.mqtt_username_supported
+    {
         password.clear();
     }
     MqttConfig {
         broker: ets.mqtt_broker.trim().to_string(),
+        username,
         password: SecretString::new(password),
         base_topic,
         ..MqttConfig::default()
@@ -446,6 +453,15 @@ mod tests {
         // With SNAPDOG_MQTT_USERNAME the password is used.
         let m = ets_mqtt_config(&ets, true);
         assert_eq!(m.password.as_str(), "s3cret");
+        ets.mqtt_username_supported = true;
+        let mut m = ets_mqtt_config(&ets, false);
+        assert_eq!(m.password.as_str(), "s3cret");
+        assert!(m.resolve().unwrap_err().to_string().contains("username"));
+        ets.mqtt_username = "installer".into();
+        let mut m = ets_mqtt_config(&ets, false);
+        assert_eq!(m.username, "installer");
+        assert_eq!(m.password.as_str(), "s3cret");
+        m.resolve().unwrap();
     }
 
     #[test]

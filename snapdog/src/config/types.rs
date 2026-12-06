@@ -1504,7 +1504,7 @@ pub struct AppConfig {
     /// True only when ETS application parameters were loaded at this process start.
     /// A later in-memory download does not change the active application configuration.
     pub ets_application_active: bool,
-    /// An ETS MQTT password was ignored because the product has no username parameter.
+    /// An ETS MQTT password was ignored because no username was configured.
     pub ets_mqtt_password_ignored: bool,
     /// Server display name.
     pub name: String,

@@ -756,6 +756,10 @@ async fn programming_survives_restart() {
 /// A file-based bootstrap loads the exact persisted ETS parameters rather than
 /// continuing to run the TOML zone configuration after a download.
 #[tokio::test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one end-to-end v14-to-v15 commissioning sequence"
+)]
 async fn file_bootstrap_uses_persisted_ets_parameters() {
     let tmp = tempfile::tempdir().unwrap();
     let memory = tmp.path().join("knx-memory.bin");
@@ -768,6 +772,7 @@ async fn file_bootstrap_uses_persisted_ets_parameters() {
     let password = b"test-secret";
     programming.params[mem::GLOBAL_MQTT_PASS..mem::GLOBAL_MQTT_PASS + password.len()]
         .copy_from_slice(password);
+    programming.params.truncate(mem::TOTAL_V14);
     let file = tmp.path().join("snapdog.toml");
     std::fs::write(&file, format!("name = 'Installation'\n[system]\nstate_dir = {:?}\n[mqtt]\nbroker = 42\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
     let unprogrammed =
@@ -818,6 +823,47 @@ async fn file_bootstrap_uses_persisted_ets_parameters() {
             .message
             .contains("Invalid bootstrap [mqtt] was ignored")
     }));
+
+    let username = b"installer";
+    programming.params.resize(mem::TOTAL, 0);
+    let dev = start_device(&cfg, memory.clone()).await;
+    let mut ets = connect(&dev).await;
+    ets_download(&mut ets, &programming).await;
+    drain(&mut ets).await;
+    dev.bridge.shutdown().await;
+    let invalid = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    if std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|value| value.is_empty()) {
+        assert!(
+            invalid.mqtt.is_none(),
+            "v15 must not silently connect anonymously"
+        );
+        assert!(invalid.mqtt_problem.is_some());
+        assert!(!invalid.ets_mqtt_password_ignored);
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_snapdog"))
+            .args(["--config", file.to_str().unwrap(), "--check-config"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains("username"));
+        assert!(!error.contains("test-secret"));
+    }
+    programming.params[mem::GLOBAL_MQTT_USERNAME..mem::GLOBAL_MQTT_USERNAME + username.len()]
+        .copy_from_slice(username);
+    let dev = start_device(&cfg, memory.clone()).await;
+    let mut ets = connect(&dev).await;
+    ets_download(&mut ets, &programming).await;
+    drain(&mut ets).await;
+    dev.bridge.shutdown().await;
+    let loaded = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    assert!(!loaded.ets_mqtt_password_ignored);
+    let mqtt = loaded.mqtt.unwrap();
+    if std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|value| value.is_empty()) {
+        assert_eq!(mqtt.username, "installer");
+    }
+    if std::env::var_os("SNAPDOG_MQTT_PASSWORD").is_none_or(|value| value.is_empty()) {
+        assert_eq!(mqtt.password.as_str(), "test-secret");
+    }
 
     std::fs::write(&memory, b"corrupt").unwrap();
     let error = format!(

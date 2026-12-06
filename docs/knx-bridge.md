@@ -217,6 +217,15 @@ the log level, KNX heartbeat, HTTP port and any non-empty programmed API keys. U
 configuration is used for commissioning. TOML group addresses are rejected in device mode.
 ETS persistence cannot be disabled in device mode.
 
+Product database version 15 appends an MQTT username parameter without changing
+existing offsets or communication objects. Version 14 programming remains
+readable and is kept as version 14 when saved until a version 15 application is
+downloaded. A version 15 password without a username disables MQTT as invalid;
+version 14 retains its legacy behaviour and warns that the password is ignored
+unless `SNAPDOG_MQTT_USERNAME` is set. Environment credentials override ETS.
+Back up state before an ETS v15 download: older firmware cannot use that newer
+application layout after a rollback. A real ETS project has not yet been tested.
+
 The optional private local KNX socket also exposes a non-secret summary of the
 configuration loaded by the process. It omits credentials and URLs and reflects
 the last server start, not a pending ETS download. This lets appliance management

@@ -249,10 +249,33 @@ struct Persisted {
 impl Persisted {
     /// Whether the saved programming refers to the object numbers of this build.
     ///
-    /// A file without a product database version, or with another one, was programmed against
-    /// a different layout: restoring it would link group addresses to the wrong objects.
+    /// Version 15 only appends an MQTT username to the version 14 application parameters;
+    /// all version 14 communication object numbers and earlier offsets remain unchanged.
+    /// Other versions are not assumed compatible.
     fn matches_layout(&self) -> bool {
         self.layout == Some(group_objects::KNXPROD_APP_VERSION)
+            || (group_objects::KNXPROD_APP_VERSION == 15
+                && self.layout == Some(14)
+                && application_size_from_payload(&self.payload)
+                    .is_some_and(|size| size == 0 || size == mem::TOTAL_V14))
+    }
+}
+
+fn application_size_from_payload(payload: &[u8]) -> Option<usize> {
+    let bytes: [u8; 4] = payload.get(23..27)?.try_into().ok()?;
+    usize::try_from(u32::from_le_bytes(bytes)).ok()
+}
+
+/// A v14 application segment must keep its v14 envelope so an older firmware can
+/// still restore it after rollback. A v15 download switches the envelope to v15.
+fn persisted_application_layout(payload: &[u8]) -> u32 {
+    if group_objects::KNXPROD_APP_VERSION == 15
+        && application_size_from_payload(payload)
+            .is_some_and(|size| size == 0 || size == mem::TOTAL_V14)
+    {
+        14
+    } else {
+        group_objects::KNXPROD_APP_VERSION
     }
 }
 
@@ -293,7 +316,7 @@ fn persist_generation(
     let mut record = Vec::with_capacity(PERSIST_IA_RECORD + PERSIST_LAYOUT_RECORD);
     record.extend_from_slice(&ia.configured.to_le_bytes());
     record.extend_from_slice(&ia.assigned.to_le_bytes());
-    record.extend_from_slice(&group_objects::KNXPROD_APP_VERSION.to_le_bytes());
+    record.extend_from_slice(&persisted_application_layout(payload).to_le_bytes());
     let mut crc = crc32fast::Hasher::new();
     crc.update(payload);
     crc.update(&record);
@@ -578,6 +601,10 @@ pub struct EtsParams {
     pub subsonic_pass: String,
     pub mqtt_broker: String,
     pub mqtt_topic: String,
+    /// Whether this parameter block comes from a product with an MQTT username field.
+    pub mqtt_username_supported: bool,
+    /// MQTT username programmed in ETS v15; empty for v14.
+    pub mqtt_username: String,
     /// MQTT password (secret, plaintext in ETS memory by design).
     pub mqtt_pass: String,
     /// `AirPlay` password (secret, plaintext in ETS memory by design).
@@ -684,7 +711,8 @@ fn compact_state(bau: &mut Bau) -> Option<Vec<u8>> {
 
     let app_at = app_segment(bau)?;
     let memory = bau.memory_area();
-    let app = memory.get(app_at..app_at.checked_add(mem::TOTAL)?)?;
+    let app_len = application_segment_size(bau)?;
+    let app = memory.get(app_at..app_at.checked_add(app_len)?)?;
     let addr = bau.addr_table_object().data(memory);
     let assoc = bau.assoc_table_object().data(memory);
     if addr.is_empty() || assoc.is_empty() {
@@ -699,9 +727,9 @@ fn compact_state(bau: &mut Bau) -> Option<Vec<u8>> {
     compact.extend_from_slice(assoc);
 
     let mut blob = Vec::with_capacity(RECORDS + VERSION + 4 + compact.len());
-    blob.extend_from_slice(&record(mem::TOTAL, addr.len())?); // address table object
-    blob.extend_from_slice(&record(mem::TOTAL + addr.len(), assoc.len())?); // association table object
-    blob.extend_from_slice(&record(0, mem::TOTAL)?); // application program object
+    blob.extend_from_slice(&record(app_len, addr.len())?); // address table object
+    blob.extend_from_slice(&record(app_len + addr.len(), assoc.len())?); // association table object
+    blob.extend_from_slice(&record(0, app_len)?); // application program object
     blob.extend_from_slice(version);
     blob.extend_from_slice(&u32::try_from(compact.len()).ok()?.to_le_bytes());
     blob.extend_from_slice(&compact);
@@ -747,17 +775,27 @@ fn app_segment(bau: &mut Bau) -> Option<usize> {
 /// download wrote.
 fn app_parameters(bau: &mut Bau) -> Option<EtsParams> {
     let at = app_segment(bau)?;
-    let block = bau.memory_area().get(at..at.checked_add(mem::TOTAL)?)?;
+    let size = application_segment_size(bau)?;
+    let block = bau.memory_area().get(at..at.checked_add(size)?)?;
     Some(parse_ets_memory(block))
+}
+
+/// The application table's serialized size, not the remainder of BAU memory:
+/// the address table may immediately follow a shorter v14 application segment.
+fn application_segment_size(bau: &Bau) -> Option<usize> {
+    let saved = bau.save();
+    let size = application_size_from_payload(&saved)?;
+    (size == mem::TOTAL_V14 || size == mem::TOTAL).then_some(size)
 }
 
 /// Parse ETS parameters from BAU memory area.
 #[allow(clippy::too_many_lines)]
 pub fn parse_ets_memory(data: &[u8]) -> EtsParams {
     let mut p = EtsParams::default();
-    if data.len() < mem::TOTAL {
+    if data.len() < mem::TOTAL && data.len() != mem::TOTAL_V14 {
         return p;
     }
+    p.mqtt_username_supported = data.len() >= mem::TOTAL;
     // Numeric — zones. A single "number of zones" byte replaces the former per-zone active
     // flags: zones 1..=NUM_ZONES are active (contiguous), the rest are off.
     let num_zones = usize::from(data[mem::NUM_ZONES]).min(MAX_ZONES);
@@ -857,6 +895,11 @@ pub fn parse_ets_memory(data: &[u8]) -> EtsParams {
     p.subsonic_pass = read_string(data, mem::GLOBAL_SUB_PASS, mem::GLOBAL_SUB_PASS_SIZE);
     p.mqtt_broker = read_string(data, mem::GLOBAL_MQTT_BROKER, mem::GLOBAL_MQTT_BROKER_SIZE);
     p.mqtt_topic = read_string(data, mem::GLOBAL_MQTT_TOPIC, mem::GLOBAL_MQTT_TOPIC_SIZE);
+    p.mqtt_username = read_string(
+        data,
+        mem::GLOBAL_MQTT_USERNAME,
+        mem::GLOBAL_MQTT_USERNAME_SIZE,
+    );
     // Secrets (plaintext in ETS memory by design — see RFC / product decision).
     p.mqtt_pass = read_string(data, mem::GLOBAL_MQTT_PASS, mem::GLOBAL_MQTT_PASS_SIZE);
     p.airplay_pass = read_string(
@@ -2575,7 +2618,7 @@ mod tests {
         // A file written under another product database version, with a valid CRC.
         let mut raw = std::fs::read(&path).unwrap();
         let at = super::PERSIST_HEADER + 3 + super::PERSIST_IA_RECORD;
-        raw[at..at + 4].copy_from_slice(&(group_objects::KNXPROD_APP_VERSION - 1).to_le_bytes());
+        raw[at..at + 4].copy_from_slice(&(group_objects::KNXPROD_APP_VERSION - 2).to_le_bytes());
         let crc_at = raw.len() - 4;
         let crc = crc32fast::hash(&raw[super::PERSIST_HEADER..crc_at]);
         raw[crc_at..].copy_from_slice(&crc.to_le_bytes());
@@ -2926,6 +2969,67 @@ mod tests {
             1,
             "the parameters come from the segment the last download wrote"
         );
+    }
+
+    #[test]
+    fn version_14_programming_survives_without_reading_adjacent_tables_as_username() {
+        let mut blank = build_bau(IndividualAddress::from_raw(0x1164));
+        let blank_state = persisted_state(&mut blank);
+        assert_eq!(persisted_application_layout(&blank_state), 14);
+        assert!(
+            Persisted {
+                payload: blank_state,
+                ia: None,
+                layout: Some(14)
+            }
+            .matches_layout()
+        );
+        assert!(
+            !Persisted {
+                payload: vec![0; 10],
+                ia: None,
+                layout: Some(14)
+            }
+            .matches_layout()
+        );
+        let (addr, assoc) = toml_tables();
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        let mut params = vec![0; mem::TOTAL_V14];
+        params[mem::NUM_ZONES] = 2;
+        let app_at = allocate_segment(&mut bau, 4, params.len());
+        for (obj, data) in [(1u8, &addr), (2u8, &assoc)] {
+            let at = allocate_segment(&mut bau, obj, data.len());
+            write_segment(&mut bau, at, data);
+            complete(&mut bau, obj);
+        }
+        write_segment(&mut bau, app_at, &params);
+        complete(&mut bau, 4);
+        assert!(ets_programmed(&bau));
+        let parsed = app_parameters(&mut bau).unwrap();
+        assert_eq!(zones_of(&parsed), 2);
+        assert!(parsed.mqtt_username.is_empty());
+
+        let saved = persisted_state(&mut bau);
+        assert_eq!(persisted_application_layout(&saved), 14);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("knx-memory.bin");
+        persist_memory(&path, &saved, IA).unwrap();
+        let persisted = load_memory(&path).unwrap();
+        assert_eq!(persisted.layout, Some(14));
+        assert!(persisted.matches_layout());
+        let mut restored = build_bau(IndividualAddress::from_raw(0x1164));
+        restored.restore(&persisted.payload).unwrap();
+        assert_eq!(zones_of(&app_parameters(&mut restored).unwrap()), 2);
+        assert_eq!(TableSummary::of(&restored).group_addresses, 2);
+        assert_eq!(
+            restored.association_table().translate_asap(1),
+            bau.association_table().translate_asap(1)
+        );
+
+        // A later v15 download is written with the new version.
+        ets_download(&mut restored, 1, None);
+        let updated = persisted_state(&mut restored);
+        assert_eq!(persisted_application_layout(&updated), 15);
     }
 
     #[test]

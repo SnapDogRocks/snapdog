@@ -63,7 +63,7 @@ pub const HARDWARE_TYPE: [u8; 6] = [0x00, 0x00, 0xFF, 0x01, 0x01, 0x00];
 /// **Bump [`KNXPROD_APP_VERSION`] whenever the KNX memory layout changes** — ETS decides
 /// its download scope by this version, so an unchanged version after a layout change
 /// would leave a device mis-parameterized (see the xtask layout-lock guard).
-pub const KNXPROD_APP_VERSION: u32 = 14;
+pub const KNXPROD_APP_VERSION: u32 = 15;
 /// ETS `ApplicationNumber` (== hardware order number `0xFF01`).
 pub const KNXPROD_APP_NUMBER: u16 = 0xFF01;
 /// Hardware revision (the version byte of [`HARDWARE_TYPE`]).
@@ -773,8 +773,15 @@ pub mod mem {
     /// global "Server Online" cyclic send.
     pub const GLOBAL_HEARTBEAT: usize = GLOBAL_API_KEYS + MAX_API_KEYS * GLOBAL_API_KEY_SIZE;
 
+    /// Version 14 ended here. Version 15 only appends an MQTT username; all
+    /// existing parameter offsets and communication object numbers are unchanged.
+    pub const TOTAL_V14: usize = GLOBAL_HEARTBEAT + 1;
+    /// MQTT username, stored as a Latin-9 text parameter.
+    pub const GLOBAL_MQTT_USERNAME: usize = TOTAL_V14;
+    /// MQTT username size in bytes.
+    pub const GLOBAL_MQTT_USERNAME_SIZE: usize = 40;
     /// Total memory size in bytes (numeric + strings).
-    pub const TOTAL: usize = GLOBAL_HEARTBEAT + 1;
+    pub const TOTAL: usize = GLOBAL_MQTT_USERNAME + GLOBAL_MQTT_USERNAME_SIZE;
 }
 
 /// Compute the 1-based ASAP for a client group object.

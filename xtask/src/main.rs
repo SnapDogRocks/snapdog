@@ -1349,6 +1349,18 @@ fn register_params(x: &mut knx_rs_prod::author::AppProgram) {
         8,
         &mut spans,
     );
+    param_mem(
+        x,
+        "G",
+        "041",
+        "MqttUser",
+        "Text40",
+        "MQTT username",
+        "",
+        mem::GLOBAL_MQTT_USERNAME,
+        mem::GLOBAL_MQTT_USERNAME_SIZE as u16 * 8,
+        &mut spans,
+    );
     for r in 1..=mem::MAX_RADIOS {
         let p = format!("R{r:02}");
         let i = r - 1;
@@ -1425,7 +1437,7 @@ fn register_params(x: &mut knx_rs_prod::author::AppProgram) {
 /// Committed fingerprint of the exact ETS memory layout. Update this **together with**
 /// `KNXPROD_APP_VERSION` (`group_objects.rs`) whenever the layout changes — the assertion
 /// below prints the new value.
-const EXPECTED_LAYOUT_HASH: u64 = 0x1e8d_9ec8_8204_ee54;
+const EXPECTED_LAYOUT_HASH: u64 = 0x7fee_6400_cc41_76cf;
 
 /// Guard: fail `.knxprod` generation when the ETS product definition drifts from the
 /// committed fingerprint. ETS decides download scope by `ApplicationVersion`; a change
@@ -1929,13 +1941,13 @@ fn build_general_block(app: &knx_rs_prod::author::AppProgram) -> knx_rs_prod::au
         "Subsonic",
         &["G010", "G011", "G012"],
     );
-    // MQTT: Broker, Topic, Password.
+    // MQTT: Broker, Topic, Username, Password.
     push_param_section(
         app,
         &mut children,
         "G-MQTT",
         "MQTT",
-        &["G013", "G014", "G015"],
+        &["G013", "G014", "G041", "G015"],
     );
     // AirPlay: Password.
     push_param_section(app, &mut children, "G-AirPlay", "AirPlay", &["G016"]);

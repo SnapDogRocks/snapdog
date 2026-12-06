@@ -8,10 +8,10 @@
         </CatalogSection>
       </Catalog>
       <ApplicationPrograms>
-        <ApplicationProgram Id="M-00FA_A-FF01-01-0000" ProgramType="ApplicationProgram" MaskVersion="MV-57B0" Name="SnapDog" LoadProcedureStyle="MergedProcedure" PeiType="0" DefaultLanguage="en-US" DynamicTableManagement="false" Linkable="true" MinEtsVersion="5.0" IPConfig="Custom" ApplicationNumber="65281" ApplicationVersion="14" ReplacesVersions="0 1 2 3 4 5 6 7 8 9 10 11 12 13">
+        <ApplicationProgram Id="M-00FA_A-FF01-01-0000" ProgramType="ApplicationProgram" MaskVersion="MV-57B0" Name="SnapDog" LoadProcedureStyle="MergedProcedure" PeiType="0" DefaultLanguage="en-US" DynamicTableManagement="false" Linkable="true" MinEtsVersion="5.0" IPConfig="Custom" ApplicationNumber="65281" ApplicationVersion="15" ReplacesVersions="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14">
           <Static>
             <Code>
-              <RelativeSegment Id="M-00FA_A-FF01-01-0000_RS-04-00000" Name="Parameters" Offset="0" Size="14688" LoadStateMachine="4" />
+              <RelativeSegment Id="M-00FA_A-FF01-01-0000_RS-04-00000" Name="Parameters" Offset="0" Size="14728" LoadStateMachine="4" />
             </Code>
             <ParameterTypes>
               <ParameterType Id="M-00FA_A-FF01-01-0000_PT-YesNo" Name="YesNo">
@@ -3008,6 +3008,10 @@
                 <Memory CodeSegment="M-00FA_A-FF01-01-0000_RS-04-00000" Offset="14687" BitOffset="0" />
                 <Parameter Id="M-00FA_A-FF01-01-0000_UP-G040" Name="G_Heartbeat" Offset="0" BitOffset="0" ParameterType="M-00FA_A-FF01-01-0000_PT-Heartbeat" Text="Heartbeat interval" Value="5" />
               </Union>
+              <Union SizeInBit="320">
+                <Memory CodeSegment="M-00FA_A-FF01-01-0000_RS-04-00000" Offset="14688" BitOffset="0" />
+                <Parameter Id="M-00FA_A-FF01-01-0000_UP-G041" Name="G_MqttUser" Offset="0" BitOffset="0" ParameterType="M-00FA_A-FF01-01-0000_PT-Text40" Text="MQTT username" Value="" />
+              </Union>
               <Union SizeInBit="160">
                 <Memory CodeSegment="M-00FA_A-FF01-01-0000_RS-04-00000" Offset="3262" BitOffset="0" />
                 <Parameter Id="M-00FA_A-FF01-01-0000_UP-R01000" Name="R01_Name" Offset="0" BitOffset="0" ParameterType="M-00FA_A-FF01-01-0000_PT-Text20" Text="Station name" Value="" />
@@ -4265,6 +4269,7 @@
               <ParameterRef Id="M-00FA_A-FF01-01-0000_UP-G030_R-M-00FA_A-FF01-01-0000_UP-G030" RefId="M-00FA_A-FF01-01-0000_UP-G030" />
               <ParameterRef Id="M-00FA_A-FF01-01-0000_UP-G031_R-M-00FA_A-FF01-01-0000_UP-G031" RefId="M-00FA_A-FF01-01-0000_UP-G031" />
               <ParameterRef Id="M-00FA_A-FF01-01-0000_UP-G040_R-M-00FA_A-FF01-01-0000_UP-G040" RefId="M-00FA_A-FF01-01-0000_UP-G040" />
+              <ParameterRef Id="M-00FA_A-FF01-01-0000_UP-G041_R-M-00FA_A-FF01-01-0000_UP-G041" RefId="M-00FA_A-FF01-01-0000_UP-G041" />
               <ParameterRef Id="M-00FA_A-FF01-01-0000_UP-R01000_R-M-00FA_A-FF01-01-0000_UP-R01000" RefId="M-00FA_A-FF01-01-0000_UP-R01000" />
               <ParameterRef Id="M-00FA_A-FF01-01-0000_UP-R02000_R-M-00FA_A-FF01-01-0000_UP-R02000" RefId="M-00FA_A-FF01-01-0000_UP-R02000" />
               <ParameterRef Id="M-00FA_A-FF01-01-0000_UP-R03000_R-M-00FA_A-FF01-01-0000_UP-R03000" RefId="M-00FA_A-FF01-01-0000_UP-R03000" />
@@ -7255,11 +7260,11 @@
                 </LdCtrlCompareProp>
               </LoadProcedure>
               <LoadProcedure MergeId="2">
-                <LdCtrlRelSegment LsmIdx="4" Size="14688" Mode="1" Fill="0" AppliesTo="full" />
-                <LdCtrlRelSegment LsmIdx="4" Size="14688" Mode="0" Fill="0" AppliesTo="par" />
+                <LdCtrlRelSegment LsmIdx="4" Size="14728" Mode="1" Fill="0" AppliesTo="full" />
+                <LdCtrlRelSegment LsmIdx="4" Size="14728" Mode="0" Fill="0" AppliesTo="par" />
               </LoadProcedure>
               <LoadProcedure MergeId="4">
-                <LdCtrlWriteRelMem ObjIdx="4" Offset="0" Size="14688" Verify="true" AppliesTo="full,par" />
+                <LdCtrlWriteRelMem ObjIdx="4" Offset="0" Size="14728" Verify="true" AppliesTo="full,par" />
               </LoadProcedure>
               <LoadProcedure MergeId="7">
                 <LdCtrlLoadImageProp ObjIdx="4" PropId="27" />
@@ -7344,6 +7349,7 @@
                 <ParameterSeparator Id="M-00FA_A-FF01-01-0000_PS-G-MQTT" Text="MQTT" UIHint="Headline" />
                 <ParameterRefRef RefId="M-00FA_A-FF01-01-0000_UP-G013_R-M-00FA_A-FF01-01-0000_UP-G013" />
                 <ParameterRefRef RefId="M-00FA_A-FF01-01-0000_UP-G014_R-M-00FA_A-FF01-01-0000_UP-G014" />
+                <ParameterRefRef RefId="M-00FA_A-FF01-01-0000_UP-G041_R-M-00FA_A-FF01-01-0000_UP-G041" />
                 <ParameterRefRef RefId="M-00FA_A-FF01-01-0000_UP-G015_R-M-00FA_A-FF01-01-0000_UP-G015" />
                 <ParameterSeparator Id="M-00FA_A-FF01-01-0000_PS-G-AirPlay" Text="AirPlay" UIHint="Headline" />
                 <ParameterRefRef RefId="M-00FA_A-FF01-01-0000_UP-G016_R-M-00FA_A-FF01-01-0000_UP-G016" />
@@ -7352,7 +7358,7 @@
                 <ParameterSeparator Id="M-00FA_A-FF01-01-0000_PS-Info-1" Text="© 2026 Fabian Schmieder" UIHint="Information" />
                 <ParameterSeparator Id="M-00FA_A-FF01-01-0000_PS-Info-2" Text="License: GPL-3.0-only · open-source firmware" UIHint="Information" />
                 <ParameterSeparator Id="M-00FA_A-FF01-01-0000_PS-Info-3" Text="Source code &amp; support: github.com/SnapDogRocks/snapdog" UIHint="Information" />
-                <ParameterSeparator Id="M-00FA_A-FF01-01-0000_PS-Info-4" Text="Product DB v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" UIHint="Information" />
+                <ParameterSeparator Id="M-00FA_A-FF01-01-0000_PS-Info-4" Text="Product DB v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" UIHint="Information" />
               </ParameterBlock>
               <choose ParamRefId="M-00FA_A-FF01-01-0000_UP-G000_R-M-00FA_A-FF01-01-0000_UP-G000">
                 <when test="&gt;=1">
@@ -13094,6 +13100,9 @@
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G040">
               <Translation AttributeName="Text" Text="Heartbeat-Intervall" />
             </TranslationElement>
+            <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G041">
+              <Translation AttributeName="Text" Text="MQTT Benutzername" />
+            </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-R01000">
               <Translation AttributeName="Text" Text="Stationsname" />
             </TranslationElement>
@@ -18582,7 +18591,7 @@
               <Translation AttributeName="Text" Text="Quellcode &amp; Support: github.com/SnapDogRocks/snapdog" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Info-4">
-              <Translation AttributeName="Text" Text="Produkt-DB v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
+              <Translation AttributeName="Text" Text="Produkt-DB v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Z01-Einstellungen">
               <Translation AttributeName="Text" Text="Einstellungen" />
@@ -21404,6 +21413,9 @@
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G040">
               <Translation AttributeName="Text" Text="Heartbeat-interval" />
+            </TranslationElement>
+            <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G041">
+              <Translation AttributeName="Text" Text="MQTT-gebruikersnaam" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-R01000">
               <Translation AttributeName="Text" Text="Zendernaam" />
@@ -27072,7 +27084,7 @@
               <Translation AttributeName="Text" Text="Broncode &amp; support: github.com/SnapDogRocks/snapdog" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Info-4">
-              <Translation AttributeName="Text" Text="Productdatabase v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
+              <Translation AttributeName="Text" Text="Productdatabase v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Z01-Einstellungen">
               <Translation AttributeName="Text" Text="Instellingen" />
@@ -30335,6 +30347,9 @@
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G040">
               <Translation AttributeName="Text" Text="Intervalo de latido (heartbeat)" />
+            </TranslationElement>
+            <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G041">
+              <Translation AttributeName="Text" Text="Usuario MQTT" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-R01000">
               <Translation AttributeName="Text" Text="Nombre de la emisora" />
@@ -36451,7 +36466,7 @@
               <Translation AttributeName="Text" Text="Código fuente y soporte: github.com/SnapDogRocks/snapdog" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Info-4">
-              <Translation AttributeName="Text" Text="BD de producto v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
+              <Translation AttributeName="Text" Text="BD de producto v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PB-Z01">
               <Translation AttributeName="Text" Text="Zona 1: {{0: ...}}" />
@@ -39972,6 +39987,9 @@
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G040">
               <Translation AttributeName="Text" Text="Intervalle du heartbeat" />
+            </TranslationElement>
+            <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G041">
+              <Translation AttributeName="Text" Text="Nom d’utilisateur MQTT" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-R01000">
               <Translation AttributeName="Text" Text="Nom de la station" />
@@ -45643,7 +45661,7 @@
               <Translation AttributeName="Text" Text="Code source et support : github.com/SnapDogRocks/snapdog" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Info-4">
-              <Translation AttributeName="Text" Text="BD produit v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
+              <Translation AttributeName="Text" Text="BD produit v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Z01-Einstellungen">
               <Translation AttributeName="Text" Text="Paramètres" />
@@ -48942,6 +48960,9 @@
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G040">
               <Translation AttributeName="Text" Text="Intervallo heartbeat" />
+            </TranslationElement>
+            <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G041">
+              <Translation AttributeName="Text" Text="Nome utente MQTT" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-R01000">
               <Translation AttributeName="Text" Text="Nome della stazione" />
@@ -54674,7 +54695,7 @@
               <Translation AttributeName="Text" Text="Codice sorgente e supporto: github.com/SnapDogRocks/snapdog" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Info-4">
-              <Translation AttributeName="Text" Text="DB prodotto v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
+              <Translation AttributeName="Text" Text="DB prodotto v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PB-Z01">
               <Translation AttributeName="Text" Text="Zona 1: {{0: ...}}" />
@@ -58180,6 +58201,9 @@
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G040">
               <Translation AttributeName="Text" Text="Interwał heartbeat" />
+            </TranslationElement>
+            <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G041">
+              <Translation AttributeName="Text" Text="Nazwa użytkownika MQTT" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-R01000">
               <Translation AttributeName="Text" Text="Nazwa stacji" />
@@ -64299,7 +64323,7 @@
               <Translation AttributeName="Text" Text="Kod źródłowy i wsparcie: github.com/SnapDogRocks/snapdog" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Info-4">
-              <Translation AttributeName="Text" Text="Baza produktu v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
+              <Translation AttributeName="Text" Text="Baza produktu v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PB-Z01">
               <Translation AttributeName="Text" Text="Strefa 1: {{0: ...}}" />
@@ -68087,6 +68111,9 @@
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G040">
               <Translation AttributeName="Text" Text="Intervalo de heartbeat" />
+            </TranslationElement>
+            <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-G041">
+              <Translation AttributeName="Text" Text="Nome de utilizador MQTT" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_UP-R01000">
               <Translation AttributeName="Text" Text="Nome da estação" />
@@ -73889,7 +73916,7 @@
               <Translation AttributeName="Text" Text="Código-fonte e suporte: github.com/SnapDogRocks/snapdog" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PS-Info-4">
-              <Translation AttributeName="Text" Text="BD do produto v14 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
+              <Translation AttributeName="Text" Text="BD do produto v15 · App 0xFF01 · HW 1 · KNXnet/IP System B" />
             </TranslationElement>
             <TranslationElement RefId="M-00FA_A-FF01-01-0000_PB-Z01">
               <Translation AttributeName="Text" Text="Zona 1: {{0: ...}}" />
