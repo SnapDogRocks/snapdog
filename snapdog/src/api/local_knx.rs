@@ -180,7 +180,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let raw: crate::config::FileConfig = toml::from_str(
-            "[knx]\nrole = 'device'\nindividual_address = '1.1.100'\nrestart_after_ets = false\n[[zone]]\nname = 'Room'\n",
+            "[http]\napi_keys = ['secret-test-key']\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\nrestart_after_ets = false\n[[zone]]\nname = 'Room'\n[[radio]]\nname = 'Station'\nurl = 'https://secret-test-token@example.com/stream'\n",
         ).unwrap();
         let config = crate::config::load_raw(raw).unwrap();
         let store = crate::state::init(&config, None).unwrap();
@@ -233,6 +233,14 @@ mod tests {
         assert_eq!(initial["individual_address"], "1.1.100");
         assert_eq!(initial["online"], true);
         assert_eq!(initial["programming_mode"], false);
+        let (_, effective) = request(
+            &socket,
+            "GET /effective-configuration HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await;
+        assert_eq!(effective["zones"][0]["name"], "Room");
+        assert_eq!(effective["radio_names"][0], "Station");
+        assert!(!effective.to_string().contains("secret-test"));
         let (head, result) = request(&socket, "PUT /programming-mode HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntrue").await;
         assert!(head.starts_with("HTTP/1.1 200"));
         assert_eq!(result, true);

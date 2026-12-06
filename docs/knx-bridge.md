@@ -217,6 +217,11 @@ the log level, KNX heartbeat, HTTP port and any non-empty programmed API keys. U
 configuration is used for commissioning. TOML group addresses are rejected in device mode.
 ETS persistence cannot be disabled in device mode.
 
+The optional private local KNX socket also exposes a non-secret summary of the
+configuration loaded by the process. It omits credentials and URLs and reflects
+the last server start, not a pending ETS download. This lets appliance management
+distinguish the running configuration from its bootstrap TOML.
+
 Format version 3, all numbers little endian: the magic `SDKM`, the version byte `3`, the
 length of the state as `u16`, the state (the device stack's own save format: three table
 object records, five program version bytes, the memory length as `u32` and the memory), the
