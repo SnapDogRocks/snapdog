@@ -38,6 +38,10 @@ struct Cli {
     #[arg(long, requires = "config")]
     check_config: bool,
 
+    /// Internal `SnapDog` OS compatibility handshake, with no side effects.
+    #[arg(long, hide = true)]
+    verify_knx_os_contract: Option<u16>,
+
     /// KNX device mode — ETS programs everything, no TOML required
     #[arg(long)]
     knx_device: bool,
@@ -242,6 +246,15 @@ pub async fn run_app() -> Result<()> {
 
     // ── Parse config ──────────────────────────────────────────
     let cli = Cli::parse();
+
+    if let Some(version) = cli.verify_knx_os_contract {
+        anyhow::ensure!(
+            version == 4,
+            "unsupported KNX OS contract version {version}"
+        );
+        println!("SNAPDOG_KNX_OS_CONTRACT_4");
+        return Ok(());
+    }
 
     if cli.config.is_none() && !cli.knx_device {
         // Neither --config nor --knx-device specified — show help and exit

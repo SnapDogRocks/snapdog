@@ -866,6 +866,15 @@ app.get('/api/v1/system/version', (req, res) => res.json(versionInfo));
 app.get('/api/v1/speakers', (req, res) => res.json(SPEAKERS));
 
 // KNX
+app.get('/api/v1/knx/device-status', (_req, res) => res.json({
+  online: true,
+  programmed: false,
+  configured: false,
+  programming_mode: knxProgrammingMode,
+  individual_address: '15.15.255',
+  group_addresses: 0,
+  associations: 0,
+}));
 app.get('/api/v1/knx/programming-mode', (req, res) => res.json(knxProgrammingMode));
 app.put('/api/v1/knx/programming-mode', (req, res) => {
   knxProgrammingMode = !!req.body;
@@ -875,7 +884,7 @@ app.put('/api/v1/knx/programming-mode', (req, res) => {
 // Mirrors the real server's embedded .knxprod identity (knx/group_objects.rs) so
 // the number shown here matches what a real device would report.
 app.get('/api/v1/knx/product-info', (req, res) => res.json({
-  app_version: 11,
+  app_version: 15,
   application_number: '0xFF01',
   hardware_version: 1,
 }));

@@ -8,8 +8,7 @@
 //! - **Client mode** talks to a gateway and knows no address programming. The configured
 //!   `[[zone]].knx` / `[[client]].knx` addresses are the only association between a
 //!   group object and a group address, so both directions work on [`GroupAddress`]es.
-//! - **Device mode** is an ETS-programmable device. ETS (or, for a device ETS never
-//!   programmed, the TOML addresses) fills the address and association tables, and the
+//! - **Device mode** is an ETS-programmable device. ETS fills the address and association tables, and the
 //!   device stack resolves between group addresses and group objects. Both directions
 //!   work on group objects, identified by their ASAP number
 //!   ([`group_objects::zone_asap`](super::group_objects::zone_asap) and friends).

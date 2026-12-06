@@ -360,15 +360,15 @@ base_topic = "snapdog"
 # individual_address = "1.1.100"
 # Device mode only: start in programming mode (for initial ETS discovery)
 # start_prog_mode = false
-# Device mode only: keep ETS programming across restarts (default true) and restart
-# to apply new parameters after an ETS download (default true)
+# Device mode requires ETS persistence; false is rejected. Restart after an ETS download
+# to apply new parameters (default true). TOML group addresses are forbidden in device mode.
 # persist_ets_config = true
 # restart_after_ets = true
 # Minutes between heartbeat telegrams (server_online, system_fault). Default 5.
 # heartbeat_minutes = 5
 # Set the operating system clock from the knx_time telegram (needs privilege). Default false.
 # sync_system_clock = false
-# Device-level group addresses:
+# Device-level group addresses (client mode only):
 # server_online = "2/1/1"    # DPT 1.011 — heartbeat, true at start and every heartbeat_minutes
 # all_stop = "2/1/2"         # DPT 1.017 — stop all zones
 # all_mute = "2/1/3"         # DPT 1.001 — mute/unmute all zones

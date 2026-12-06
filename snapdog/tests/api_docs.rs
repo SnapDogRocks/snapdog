@@ -54,6 +54,15 @@ async fn get(
     )
 }
 
+#[tokio::test]
+async fn knx_device_status_requires_authentication_and_device_mode() {
+    let app = app("api_keys = [\"s3cret\"]");
+    let (unauthenticated, _, _) = get(&app, "/api/v1/knx/device-status", None).await;
+    assert_eq!(unauthenticated, StatusCode::UNAUTHORIZED);
+    let (not_device, _, _) = get(&app, "/api/v1/knx/device-status", Some("s3cret")).await;
+    assert_eq!(not_device, StatusCode::CONFLICT);
+}
+
 #[cfg(feature = "api-docs")]
 mod compiled_in {
     use super::*;

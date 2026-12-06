@@ -43,8 +43,9 @@ global keys in `[knx]`.
 
 snapdog is a KNXnet/IP server (UDP 3671, multicast group 224.0.23.12, IPv4) with a
 device stack that ETS programs through a tunnel or a router. ETS fills the address table
-and the association table of that stack. The product has 16 zones and 64 clients; TOML
-addresses of a zone above 16 or a client above 64 are ignored with a warning.
+and the association table of that stack. The product has 16 zones and 64 clients.
+As a breaking change, a device configuration containing TOML group addresses is rejected:
+remove those addresses and program ETS, or choose client mode with a gateway URL.
 
 - The device stack tells the bridge which group **object** the bus updated, by ASAP
   number. The numbers are laid out in groups of ten so that related objects sit together in
@@ -73,18 +74,15 @@ addresses of a zone above 16 or a client above 64 are ignored with a warning.
   as it is: knx-rs 0.12 reads the four-byte form the specification has (APCI, erase code,
   channel), which 0.11 rejected as too short. The reset is persisted (see below).
 - Status values are written to the object. The stack sends to the first association of
-  an object in the association table; further associations are listening addresses. When
-  an object has a command and a status address in TOML (`presence_enable`/
-  `presence_enable_status`, `all_mute`/`all_mute_status`) the status address is installed
-  first. Which association ETS writes first is not verified against a real ETS. A read of
+  an object in the association table; further associations are listening addresses. Which
+  association ETS writes first is not verified against a real ETS. A read of
   an address with several objects is answered by the first of them in the association
   table that is readable and has a value.
 - An object keeps the value it was last given also when it has no address yet, so a read
   after the download is answered with the actual value. The three track strings are
   published empty, and the progress as 0, when there is no track.
-- A device ETS never programmed gets its tables from the TOML addresses, installed
-  through the same load state machine ETS uses (from an empty memory, after unloading the
-  three table objects), so that it also sends.
+- A device ETS never programmed starts without address tables and does not send or receive
+  group telegrams until ETS has programmed it.
 - Startup and every download log the number of group addresses, associations and
   zone/client/global objects with an association, and warn when there is none.
 - A frame counts as programming when it is a point-to-point frame to this device, over a
@@ -196,18 +194,53 @@ repeat. The REST API keeps its own repeat toggle, which cycles off, playlist, tr
 
 ## Persistence
 
-`knx-memory.bin` in the working directory (`/var/lib/snapdog` in the container and the
-systemd unit) holds what ETS downloaded: tables, application state, parameter memory and the
-individual address.
+`knx-memory.bin` under `[system].state_dir` holds the ETS tables, application state,
+parameters and individual address. The same file is read at startup and written by the device.
+On Unix, saving succeeds only after syncing both the file and its containing directory;
+if either fails, the ETS-triggered restart is refused. A failed directory sync after a
+rename means the file may exist, but its durability is not confirmed.
+An existing file at the previous working-directory location stops startup with a migration
+message. Back up the file, resolve any conflict with an existing destination, and move it
+to the state directory with owner-only permissions before starting the service.
 
-Format version 2, all numbers little endian: the magic `SDKM`, the version byte `2`, the
+On Unix, an appliance can opt into a dedicated shared ETS directory by setting both
+`SNAPDOG_KNX_STATE_DIR` (absolute path) and `SNAPDOG_KNX_STATE_GROUP` (numeric GID).
+The directory must be a real root-owned directory, owned by that group, with mode
+`2770`; its ancestors must not be replaceable by untrusted users. ETS files are
+written with mode `0640` and inherit that group. Only grant membership to processes
+that may read ETS credentials and change the device configuration. Startup fails if
+the directory or an existing file has unsafe permissions, or if an ETS file remains
+in the normal state directory or the old working directory. Back up and explicitly
+move such a file to the shared directory, set its group and mode `0640`, and resolve
+any conflicting copies before restarting. Never overwrite an existing destination.
+
+With a TOML bootstrap in device mode, ETS supplies the application settings after a
+download. The bootstrap retains system, network, KNX and HTTP settings; ETS overrides
+the log level, KNX heartbeat, HTTP port and any non-empty programmed API keys. Until the first download the bootstrap
+configuration is used for commissioning. TOML group addresses are rejected in device mode.
+ETS persistence cannot be disabled in device mode.
+
+Product database version 15 appends an MQTT username parameter without changing
+existing offsets or communication objects. Version 14 programming remains
+readable and is kept as version 14 when saved until a version 15 application is
+downloaded. A version 15 password without a username disables MQTT as invalid;
+version 14 retains its legacy behaviour and warns that the password is ignored
+unless `SNAPDOG_MQTT_USERNAME` is set. Environment credentials override ETS.
+Back up state before an ETS v15 download: older firmware cannot use that newer
+application layout after a rollback. A real ETS project has not yet been tested.
+
+The optional private local KNX socket also exposes a non-secret summary of the
+configuration loaded by the process. It omits credentials and URLs and reflects
+the last server start, not a pending ETS download. This lets appliance management
+distinguish the running configuration from its bootstrap TOML.
+
+Format version 3, all numbers little endian: the magic `SDKM`, the version byte `3`, the
 length of the state as `u16`, the state (the device stack's own save format: three table
 object records, five program version bytes, the memory length as `u32` and the memory), the
-configured individual address as `u16`, the individual address the device had as `u16`, and a
-CRC32 over the state and the two addresses. Version 1 (no addresses, the CRC over the state
-only) still loads. **An older snapdog cannot read a version 2 file:** it logs that the version is
-unsupported and starts the device unprogrammed, and the next write replaces the file, so ETS
-has to program the device again. Keep a copy of the file before a downgrade.
+configured individual address as `u16`, the individual address the device had as `u16`,
+the product database version as `u32`, and a CRC32 over these values. Incompatible, corrupt
+or unreadable files stop configuration loading; do not overwrite them. Keep a backup before
+any downgrade and reprogram with the matching ETS product database when required.
 
 - The file is created with mode 0600 (it holds the MQTT, AirPlay and Subsonic passwords, the
   PSK and the API keys), written to a temp file of its own, flushed, renamed over the old file,

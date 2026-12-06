@@ -28,7 +28,134 @@ pub fn router(state: SharedState) -> Router {
         )
         .route("/knxprod", get(get_knxprod))
         .route("/product-info", get(get_product_info))
+        .route("/device-status", get(get_device_status))
         .with_state(state)
+}
+
+/// Local management exposes only the device controls; file permissions are the access boundary.
+#[cfg(unix)]
+pub fn local_router(state: SharedState) -> Router {
+    Router::new()
+        .route("/device-status", get(get_device_status))
+        .route(
+            "/effective-configuration",
+            get(get_local_effective_configuration),
+        )
+        .route(
+            "/programming-mode",
+            get(get_programming_mode).put(set_programming_mode),
+        )
+        .with_state(state)
+}
+
+/// A deliberately restricted view of the configuration actually loaded by the process.
+/// URLs and credentials are excluded, including credentials embedded in URLs.
+#[cfg(unix)]
+#[derive(serde::Serialize)]
+struct EffectiveConfiguration {
+    source: &'static str,
+    mqtt_password_ignored: bool,
+    mqtt_configuration_invalid: bool,
+    http_port: u16,
+    tls_enabled: bool,
+    sample_rate: u32,
+    bit_depth: u16,
+    zones: Vec<EffectiveZone>,
+    clients: Vec<EffectiveClient>,
+    radio_names: Vec<String>,
+}
+
+#[cfg(unix)]
+#[derive(serde::Serialize)]
+struct EffectiveZone {
+    name: String,
+    default_volume: Option<i32>,
+    max_volume: i32,
+    seek_interval_secs: u8,
+    airplay: bool,
+    spotify: bool,
+}
+
+#[cfg(unix)]
+#[derive(serde::Serialize)]
+struct EffectiveClient {
+    name: String,
+    zone_index: usize,
+    default_volume: i32,
+    max_volume: i32,
+    default_latency: i32,
+}
+
+#[cfg(unix)]
+async fn get_local_effective_configuration(
+    State(state): State<SharedState>,
+) -> Result<Json<EffectiveConfiguration>, ApiError> {
+    if state.knx_device_control.is_none() {
+        return Err(ApiError::Conflict("KNX device mode not active"));
+    }
+    let config = &state.config;
+    Ok(Json(EffectiveConfiguration {
+        source: if config.ets_application_active {
+            "ets"
+        } else {
+            "bootstrap"
+        },
+        mqtt_password_ignored: config.ets_mqtt_password_ignored,
+        mqtt_configuration_invalid: config.mqtt_problem.is_some(),
+        http_port: config.http.port,
+        tls_enabled: config.http.tls_cert.is_some() && config.http.tls_key.is_some(),
+        sample_rate: config.audio.sample_rate,
+        bit_depth: config.audio.bit_depth,
+        zones: config
+            .zones
+            .iter()
+            .map(|z| EffectiveZone {
+                name: z.name.clone(),
+                default_volume: z.default_volume,
+                max_volume: z.max_volume,
+                seek_interval_secs: z.seek_interval_secs,
+                airplay: z.airplay,
+                spotify: z.spotify,
+            })
+            .collect(),
+        clients: config
+            .clients
+            .iter()
+            .map(|c| EffectiveClient {
+                name: c.name.clone(),
+                zone_index: c.zone_index,
+                default_volume: c.default_volume,
+                max_volume: c.max_volume,
+                default_latency: c.default_latency,
+            })
+            .collect(),
+        radio_names: config.radios.iter().map(|r| r.name.clone()).collect(),
+    }))
+}
+
+/// Current device state, without ETS parameter values or secrets.
+#[utoipa::path(
+    get,
+    path = "/api/v1/knx/device-status",
+    responses(
+        (status = 200, description = "Live ETS device state", body = crate::knx::DeviceStatus),
+        (status = 409, description = "KNX device mode not active", body = ErrorBody),
+        (status = 503, description = "KNX device task unavailable", body = ErrorBody)
+    ),
+    tag = "knx"
+)]
+async fn get_device_status(
+    State(state): State<SharedState>,
+) -> Result<Json<crate::knx::DeviceStatus>, ApiError> {
+    let ctl = state
+        .knx_device_control
+        .as_ref()
+        .ok_or(ApiError::Conflict("KNX device mode not active"))?;
+    Ok(Json(
+        ctl.status()
+            .await
+            .map_err(|_| ApiError::ServiceUnavailable("KNX device"))?,
+    ))
 }
 
 /// ETS product identity of the embedded `.knxprod`, shown next to the `WebUI` download so

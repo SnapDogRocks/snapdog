@@ -27,8 +27,9 @@ mod sink;
 mod supervisor;
 mod transport;
 
-pub use device::DeviceOptions;
+pub use device::{DeviceOptions, DeviceStatus};
 pub use ets_config::ets_device_config;
+pub(crate) use ets_config::ets_device_config_with_source;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::BuildHasher;

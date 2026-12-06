@@ -9,6 +9,8 @@ mod auth;
 pub mod console;
 pub mod error;
 mod health;
+#[cfg(unix)]
+mod local_knx;
 pub mod openapi;
 mod origin;
 mod routes;
@@ -256,6 +258,9 @@ pub async fn serve_on<S: BuildHasher>(
     });
 
     let app = build_router(&state);
+
+    #[cfg(unix)]
+    let _local_knx = local_knx::start_from_environment(state.clone()).await?;
 
     // Reads the Subsonic playlist list on an interval and announces changes. Stops with the server.
     let _refresh = AbortOnDrop(tokio::spawn(routes::media::run_playlist_refresh(

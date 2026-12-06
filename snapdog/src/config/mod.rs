@@ -335,11 +335,54 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
     if let Some(path) = path {
         let content = std::fs::read_to_string(path) /* blocking OK: called once at startup */
             .with_context(|| format!("Failed to read {}", path.display()))?;
-        load_str_with_overrides(&content, overrides)
-            .with_context(|| format!("Failed to load {}", path.display()))
+        let (mut raw, unknown, mqtt_problem) =
+            parse(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
+        let notices = apply_overrides(&mut raw, overrides)?;
+        validate_knx_configuration_source(&raw)?;
+        let device = raw.knx.as_ref().is_some_and(|k| k.role == KnxRole::Device);
+        let mut ets_applied = false;
+        let mut ets_mqtt_password_ignored = false;
+        if let Some(knx) = raw.knx.as_ref().filter(|k| k.role == KnxRole::Device) {
+            validate_knx_role(knx)?;
+            validate_knx_addresses(&raw)?;
+            let _ = expand_paths(&mut raw, &|p| Path::new(p).exists());
+            let address = raw.knx.as_ref().and_then(|k| k.individual_address.clone());
+            (raw, ets_applied, ets_mqtt_password_ignored) =
+                crate::knx::ets_device_config_with_source(raw, address.as_deref())?;
+        }
+        let mut config = load_raw_inner(raw, device, overrides)
+            .with_context(|| format!("Failed to load {}", path.display()))?;
+        config.ets_application_active = ets_applied;
+        note_ignored_ets_mqtt_password(&mut config, ets_mqtt_password_ignored);
+        for notice in notices {
+            config.warn(notice);
+        }
+        if ets_applied && mqtt_problem.is_some() {
+            config.warn("Invalid bootstrap [mqtt] was ignored because the application configuration came from ETS. Fix the TOML before switching to client mode or commissioning without ETS state.");
+        }
+        finish(
+            &mut config,
+            unknown,
+            if ets_applied { None } else { mqtt_problem },
+        );
+        Ok(config)
     } else {
-        let raw = crate::knx::ets_device_config(overrides.knx_device.as_deref());
-        load_raw_inner(raw, true, overrides)
+        let (raw, ets_applied, ets_mqtt_password_ignored) =
+            crate::knx::ets_device_config_with_source(
+                FileConfig::default(),
+                overrides.knx_device.as_deref(),
+            )?;
+        let mut config = load_raw_inner(raw, true, overrides)?;
+        config.ets_application_active = ets_applied;
+        note_ignored_ets_mqtt_password(&mut config, ets_mqtt_password_ignored);
+        Ok(config)
+    }
+}
+
+fn note_ignored_ets_mqtt_password(config: &mut AppConfig, ignored: bool) {
+    config.ets_mqtt_password_ignored = ignored;
+    if ignored {
+        config.warn("The ETS MQTT password is ignored because no MQTT username is configured. Program a username in ETS v15 or set SNAPDOG_MQTT_USERNAME; MQTT may otherwise connect without authentication.");
     }
 }
 
@@ -437,6 +480,14 @@ fn validate_knx_role(knx: &KnxConfig) -> Result<()> {
         }
         KnxRole::Device => {
             anyhow::ensure!(
+                knx.url.is_none(),
+                "KNX device mode cannot use a gateway URL; remove [knx].url or select role = 'client'"
+            );
+            anyhow::ensure!(
+                knx.persist_ets_config != Some(false),
+                "KNX device mode requires ETS persistence; remove [knx].persist_ets_config = false"
+            );
+            anyhow::ensure!(
                 knx.individual_address.is_some(),
                 "KNX device mode requires 'individual_address' (e.g. 1.1.100)"
             );
@@ -505,6 +556,7 @@ fn load_raw_inner(
 ) -> Result<AppConfig> {
     let override_notices = apply_overrides(&mut raw, overrides)?;
     let path_notices = expand_paths(&mut raw, &|p| Path::new(p).exists());
+    validate_knx_configuration_source(&raw)?;
     if !skip_zone_validation {
         anyhow::ensure!(
             !raw.zone.is_empty(),
@@ -562,6 +614,8 @@ fn load_raw_inner(
     let name = raw.name;
 
     let mut config = AppConfig {
+        ets_application_active: false,
+        ets_mqtt_password_ignored: false,
         name,
         system: raw.system,
         audio: raw.audio,
@@ -610,6 +664,38 @@ fn load_raw_inner(
     validate(&mut config)?;
 
     Ok(config)
+}
+
+/// A device obtains its group addresses from ETS; accepting TOML addresses here
+/// makes their effect depend on whether a previous ETS download exists.
+fn validate_knx_configuration_source(raw: &FileConfig) -> Result<()> {
+    let Some(knx) = raw.knx.as_ref().filter(|knx| knx.role == KnxRole::Device) else {
+        return Ok(());
+    };
+    let has_address = knx
+        .group_addresses()
+        .iter()
+        .any(|(_, value)| value.is_some())
+        || raw.zone.iter().any(|zone| {
+            zone.knx
+                .group_addresses()
+                .iter()
+                .any(|(_, value)| value.is_some())
+        })
+        || raw.client.iter().any(|client| {
+            client
+                .knx
+                .group_addresses()
+                .iter()
+                .any(|(_, value)| value.is_some())
+        });
+    anyhow::ensure!(
+        !has_address,
+        "KNX device mode uses ETS group addresses and cannot be combined with TOML group addresses. \
+         Remove [knx], [[zone]].knx and [[client]].knx group addresses and program them in ETS, \
+         or select [knx] role = 'client' and configure a gateway URL. This is a breaking change."
+    );
+    Ok(())
 }
 
 /// Fill the bind setting of every service that has none from `[network].bind`.
@@ -1089,6 +1175,35 @@ fn validate_group_addresses(entries: &[(&'static str, Option<&str>)]) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_config_default_uses_the_same_server_name_as_deserialization() {
+        let parsed: FileConfig = toml::from_str("").unwrap();
+        assert_eq!(FileConfig::default().name, parsed.name);
+        assert_eq!(parsed.name, "SnapDog");
+    }
+
+    #[test]
+    fn device_mode_rejects_all_toml_group_address_sources() {
+        for address in [
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\nall_stop = '1/1/1'\n[[zone]]\nname = 'Room'\n",
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\n[[zone]]\nname = 'Room'\n[zone.knx]\nplay = '1/1/1'\n",
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\n[[zone]]\nname = 'Room'\n[[client]]\nname = 'Speaker'\nmac = '00:11:22:33:44:55'\nzone = 'Room'\n[client.knx]\nmute = '1/1/1'\n",
+        ] {
+            let error = load_str(address).unwrap_err().to_string();
+            assert!(
+                error.contains("cannot be combined with TOML group addresses"),
+                "{error}"
+            );
+        }
+        let valid =
+            "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\n[[zone]]\nname = 'Room'\n";
+        assert!(load_str(valid).is_ok());
+        let mixed_url = "[knx]\nrole = 'device'\nindividual_address = '1.1.1'\nurl = 'udp://127.0.0.1:3671'\n[[zone]]\nname = 'Room'\n";
+        assert!(
+            format!("{:#}", load_str(mixed_url).unwrap_err()).contains("cannot use a gateway URL")
+        );
+    }
 
     fn minimal_toml() -> &'static str {
         r#"
@@ -1783,8 +1898,8 @@ mod tests {
             let raw: FileConfig = toml::from_str(&format!(
                 r#"
                 [knx]
-                role = "device"
-                individual_address = "1.1.100"
+                role = "client"
+                url = "udp://127.0.0.1:3671"
                 {key} = "{ga}"
 
                 [[zone]]
@@ -2829,12 +2944,18 @@ mod cli_override_tests {
 
     #[test]
     fn knx_device_switches_a_section_without_url_to_device_mode() {
-        // Group addresses only, no gateway URL: client mode refuses it without the flag.
-        let file = "[knx]\n[zone.knx]\nvolume = \"1/1/1\"\n";
+        let file = "[knx]\n";
         let without_flag = load(file, &Overrides::default()).unwrap_err();
         assert!(format!("{without_flag:#}").contains("requires 'url'"));
         let config = load(file, &device()).unwrap();
         assert_eq!(config.knx.unwrap().role, KnxRole::Device);
+    }
+
+    #[test]
+    fn knx_device_flag_does_not_override_toml_group_address_exclusivity() {
+        let file = "[knx]\n[zone.knx]\nvolume = \"1/1/1\"\n";
+        let error = load(file, &device()).unwrap_err();
+        assert!(format!("{error:#}").contains("cannot be combined with TOML group addresses"));
     }
 
     #[test]

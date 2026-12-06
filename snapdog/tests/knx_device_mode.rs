@@ -753,6 +753,126 @@ async fn programming_survives_restart() {
     );
 }
 
+/// A file-based bootstrap loads the exact persisted ETS parameters rather than
+/// continuing to run the TOML zone configuration after a download.
+#[tokio::test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one end-to-end v14-to-v15 commissioning sequence"
+)]
+async fn file_bootstrap_uses_persisted_ets_parameters() {
+    let tmp = tempfile::tempdir().unwrap();
+    let memory = tmp.path().join("knx-memory.bin");
+    let cfg = ets_style_config("", "");
+    let mut programming = ets_links();
+    programming.params[mem::NUM_CLIENTS] = 0;
+    let broker = b"mqtt.example:1883";
+    programming.params[mem::GLOBAL_MQTT_BROKER..mem::GLOBAL_MQTT_BROKER + broker.len()]
+        .copy_from_slice(broker);
+    let password = b"test-secret";
+    programming.params[mem::GLOBAL_MQTT_PASS..mem::GLOBAL_MQTT_PASS + password.len()]
+        .copy_from_slice(password);
+    programming.params.truncate(mem::TOTAL_V14);
+    let file = tmp.path().join("snapdog.toml");
+    std::fs::write(&file, format!("name = 'Installation'\n[system]\nstate_dir = {:?}\n[mqtt]\nbroker = 42\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
+    let unprogrammed =
+        config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    assert!(!unprogrammed.ets_application_active);
+    assert!(
+        unprogrammed.mqtt_problem.is_some(),
+        "the active bootstrap MQTT error is reported before commissioning"
+    );
+    let dev = start_device(&cfg, memory.clone()).await;
+    let mut ets = connect(&dev).await;
+    ets_download(&mut ets, &programming).await;
+    drain(&mut ets).await;
+    dev.bridge.shutdown().await;
+    assert!(memory.is_file());
+
+    let loaded = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    assert!(loaded.ets_application_active);
+    if std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|value| value.is_empty()) {
+        assert!(loaded.ets_mqtt_password_ignored);
+        assert!(
+            loaded
+                .notices
+                .iter()
+                .any(|notice| notice.message.contains("ETS MQTT password is ignored"))
+        );
+        assert!(
+            loaded
+                .notices
+                .iter()
+                .all(|notice| !notice.message.contains("test-secret"))
+        );
+    }
+    assert_eq!(loaded.zones.len(), 2);
+    assert_eq!(loaded.name, "Installation");
+    assert_eq!(loaded.zones[0].name, "Zone 1");
+    assert_eq!(loaded.zones[1].name, "Zone 2");
+    assert!(
+        loaded.mqtt.is_some(),
+        "the ETS MQTT configuration remains active"
+    );
+    assert!(
+        loaded.mqtt_problem.is_none(),
+        "the ignored bootstrap error must not invalidate ETS settings"
+    );
+    assert!(loaded.notices.iter().any(|notice| {
+        notice
+            .message
+            .contains("Invalid bootstrap [mqtt] was ignored")
+    }));
+
+    let username = b"installer";
+    programming.params.resize(mem::TOTAL, 0);
+    let dev = start_device(&cfg, memory.clone()).await;
+    let mut ets = connect(&dev).await;
+    ets_download(&mut ets, &programming).await;
+    drain(&mut ets).await;
+    dev.bridge.shutdown().await;
+    let invalid = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    if std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|value| value.is_empty()) {
+        assert!(
+            invalid.mqtt.is_none(),
+            "v15 must not silently connect anonymously"
+        );
+        assert!(invalid.mqtt_problem.is_some());
+        assert!(!invalid.ets_mqtt_password_ignored);
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_snapdog"))
+            .args(["--config", file.to_str().unwrap(), "--check-config"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains("username"));
+        assert!(!error.contains("test-secret"));
+    }
+    programming.params[mem::GLOBAL_MQTT_USERNAME..mem::GLOBAL_MQTT_USERNAME + username.len()]
+        .copy_from_slice(username);
+    let dev = start_device(&cfg, memory.clone()).await;
+    let mut ets = connect(&dev).await;
+    ets_download(&mut ets, &programming).await;
+    drain(&mut ets).await;
+    dev.bridge.shutdown().await;
+    let loaded = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    assert!(!loaded.ets_mqtt_password_ignored);
+    let mqtt = loaded.mqtt.unwrap();
+    if std::env::var_os("SNAPDOG_MQTT_USERNAME").is_none_or(|value| value.is_empty()) {
+        assert_eq!(mqtt.username, "installer");
+    }
+    if std::env::var_os("SNAPDOG_MQTT_PASSWORD").is_none_or(|value| value.is_empty()) {
+        assert_eq!(mqtt.password.as_str(), "test-secret");
+    }
+
+    std::fs::write(&memory, b"corrupt").unwrap();
+    let error = format!(
+        "{:#}",
+        config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap_err()
+    );
+    assert!(error.contains("invalid or unreadable ETS state"), "{error}");
+}
+
 /// The device stack appends the segments of every download. The persisted state keeps only the
 /// segments in use, so re-downloading does not grow the memory file (and, past 64 KB, did not
 /// corrupt it).
@@ -1087,81 +1207,37 @@ async fn no_telegram_is_dispatched_while_a_table_is_reloaded() {
     assert!(matches!(cmd, Ok(Some(ZoneCommand::Play))), "{cmd:?}");
 }
 
-// ── Controls: TOML-configured addresses ───────────────────────
-
-/// Control for the ETS tests above: the same ETS programming works when the configuration
-/// repeats the programmed addresses as strings (what device mode needed before dispatch
-/// followed the group object identity). Proves the tables, the tunnel and the simulated
-/// download are sound and that the ETS-only failures come from the missing strings.
+/// A device without an ETS download must neither dispatch nor publish group objects.
 #[tokio::test]
-async fn control_toml_strings_matching_the_programming_work() {
+async fn unprogrammed_device_does_not_dispatch_or_send() {
     let tmp = tempfile::tempdir().unwrap();
-    let cfg = ets_style_config(
-        "",
-        r#"
-[zone.knx]
-play = "1/1/1"
-volume_status = "1/1/3"
-"#,
-    );
+    let cfg = ets_style_config("", "");
     let mut dev = start_device(&cfg, tmp.path().join("knx-memory.bin")).await;
+    let status = dev.handle.status().await.unwrap();
+    assert!(status.online);
+    assert!(!status.programmed);
+    assert!(!status.configured);
+    assert_eq!(status.associations, 0);
     let mut ets = connect(&dev).await;
+
+    ets.group_write_value(ga("1/1/1"), DPT_SWITCH, &true.into())
+        .await
+        .unwrap();
+    assert!(
+        timeout(
+            Duration::from_millis(300),
+            dev.zone_rx.get_mut(&1).unwrap().recv()
+        )
+        .await
+        .is_err()
+    );
+
+    set_zone_volume(&dev, 1, 30, false).await;
+    expect_no_group_write(&mut ets, "1/1/3").await;
     ets_download(&mut ets, &ets_links()).await;
-    drain(&mut ets).await;
-
-    ets.group_write_value(ga("1/1/1"), DPT_SWITCH, &true.into())
-        .await
-        .unwrap();
-    let cmd = timeout(T, dev.zone_rx.get_mut(&1).unwrap().recv()).await;
-    assert!(
-        matches!(cmd, Ok(Some(ZoneCommand::Play))),
-        "zone 1 play: {cmd:?}"
-    );
-
-    set_zone_volume(&dev, 1, 30, false).await;
-    let vol = expect_group_write(&mut ets, "1/1/3").await;
-    assert_eq!(
-        dpt::decode(DPT_SCALING, &vol)
-            .unwrap()
-            .as_f64()
-            .map(f64::round),
-        Some(30.0)
-    );
-}
-
-/// Device mode that ETS never programmed takes its tables from the TOML addresses.
-#[tokio::test]
-async fn toml_only_device_dispatches_and_sends() {
-    let tmp = tempfile::tempdir().unwrap();
-    let cfg = ets_style_config(
-        "",
-        r#"
-[zone.knx]
-play = "1/1/1"
-volume_status = "1/1/3"
-"#,
-    );
-    let mut dev = start_device(&cfg, tmp.path().join("knx-memory.bin")).await;
-    let mut ets = connect(&dev).await;
-
-    ets.group_write_value(ga("1/1/1"), DPT_SWITCH, &true.into())
-        .await
-        .unwrap();
-    let cmd = timeout(T, dev.zone_rx.get_mut(&1).unwrap().recv()).await;
-    assert!(
-        matches!(cmd, Ok(Some(ZoneCommand::Play))),
-        "zone 1 play: {cmd:?}"
-    );
-
-    set_zone_volume(&dev, 1, 30, false).await;
-    let vol = expect_group_write(&mut ets, "1/1/3").await;
-    assert_eq!(
-        dpt::decode(DPT_SCALING, &vol)
-            .unwrap()
-            .as_f64()
-            .map(f64::round),
-        Some(30.0)
-    );
+    let status = dev.handle.status().await.unwrap();
+    assert!(status.programmed && status.configured);
+    assert!(status.associations > 0);
 }
 
 // ── Server supervision ────────────────────────────────────────

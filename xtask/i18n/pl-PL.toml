@@ -72,6 +72,7 @@
 "MAC address" = "Adres MAC"
 "MQTT base topic" = "Temat bazowy MQTT"
 "MQTT broker" = "Broker MQTT"
+"MQTT username" = "Nazwa użytkownika MQTT"
 "MQTT password" = "Hasło MQTT"
 "Max. volume" = "Maks. głośność"
 "Presence auto-off (s)" = "Automatyczne wyłączenie przy obecności (s)"

@@ -194,7 +194,7 @@ impl SubsonicFormat {
 // ── Raw TOML structs (what the user writes) ───────────────────
 
 /// Root of the TOML config file. Optional fields use defaults.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct FileConfig {
     /// Server display name. Used as the `mDNS` service instance name, the Home
     /// Assistant device name and the `name` in `GET /api/v1/system/version`.
@@ -245,6 +245,29 @@ pub struct FileConfig {
     /// Radio station definitions.
     #[serde(default)]
     pub radio: Vec<RawRadioConfig>,
+}
+
+impl Default for FileConfig {
+    fn default() -> Self {
+        Self {
+            name: default_server_name(),
+            system: SystemConfig::default(),
+            audio: AudioConfig::default(),
+            network: NetworkConfig::default(),
+            http: HttpConfig::default(),
+            snapcast: SnapcastConfig::default(),
+            mdns: MdnsConfig::default(),
+            dbus: DbusConfig::default(),
+            airplay: AirplayConfig::default(),
+            subsonic: None,
+            spotify: None,
+            mqtt: None,
+            knx: None,
+            zone: Vec::new(),
+            client: Vec::new(),
+            radio: Vec::new(),
+        }
+    }
 }
 
 /// System-level settings.
@@ -1478,6 +1501,11 @@ pub struct RawRadioConfig {
 /// Fully resolved application configuration. All conventions applied.
 #[derive(Debug, Clone)]
 pub struct AppConfig {
+    /// True only when ETS application parameters were loaded at this process start.
+    /// A later in-memory download does not change the active application configuration.
+    pub ets_application_active: bool,
+    /// An ETS MQTT password was ignored because no username was configured.
+    pub ets_mqtt_password_ignored: bool,
     /// Server display name.
     pub name: String,
     /// System settings.

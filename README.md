@@ -142,13 +142,22 @@ snapdog --knx-device --knx-address 1.1.100 --knx-prog-mode
 snapdog --knx-device --knx-address 1.1.100 --bind ::
 ```
 
-Started this way (device mode, no `--config`), SnapDog **configures itself entirely
-from ETS**: the parameters ETS downloads — zones, clients, radios, Subsonic and
+In device mode, SnapDog takes application settings from ETS: the parameters ETS
+downloads — zones, clients, radios, Subsonic and
 MQTT endpoints, HTTP port, log level — are persisted and applied as the running
 configuration on start. When ETS finishes a programming session (sending
 `A_Restart`), SnapDog persists the new programming and **restarts itself** so the
 changes take effect immediately (disable with `restart_after_ets = false`). Until a
 device has been programmed, built-in defaults are used.
+
+A TOML bootstrap can instead supply the device address, state directory, network and HTTP
+security settings. Once programmed, ETS supplies the application settings. Device mode
+rejects TOML group addresses; use client mode and a gateway when addresses are managed
+in TOML. ETS state is normally stored in `[system].state_dir/knx-memory.bin`; appliance
+deployments may explicitly configure a protected shared directory. Before upgrading,
+back up any existing working-directory `knx-memory.bin` and move it to the state directory;
+SnapDog refuses to start while an ambiguous legacy file remains. See
+[KNX bridge persistence](docs/knx-bridge.md#persistence).
 
 The `.knxprod` file for ETS import is available from [Releases](https://github.com/SnapDogRocks/snapdog/releases/latest).
 Running servers also expose the exact embedded product database at
@@ -354,7 +363,7 @@ password = "pass"
 url = "udp://192.168.1.50:3671"
 # role = "device"                     # Run as ETS-programmable KNX/IP device
 # individual_address = "1.1.100"
-# persist_ets_config = true           # Persist ETS programming across restarts (device role)
+# persist_ets_config = true           # Required in device mode; false is rejected
 # restart_after_ets = true            # Restart to apply new parameters after an ETS reprogram
 
 [[zone]]
@@ -420,13 +429,18 @@ alternative is named.
   `[subsonic].refresh_secs` seconds, and can create and edit Subsonic playlists through the API when
   `[subsonic].playlist_write = true`, which is off by default because authentication is optional.
   [docs/upgrading.md](docs/upgrading.md) has the details.
+- **KNX device mode: product database version 15.** MQTT usernames can be configured in ETS. Version 14
+  programming remains readable; back it up before downloading version 15, which older firmware cannot use.
+  This upgrade has not yet been tested with a real ETS project.
 - **KNX device mode: product database version 14.** Zones get three seek objects, and Playlist Step Up/Down and Playlist
   Name swap their object numbers (36 and 37). If you programmed the device from ETS with 0.30.0, import the new
   `snapdog.knxprod`, link those two objects again and download the device. [docs/upgrading.md](docs/upgrading.md) has the
   details, and this has not been tried in ETS with a real project yet.
-- **KNX device mode.** A malformed `[knx].url`, a malformed global group address (`all_stop`, `knx_time` and the
+- **KNX device mode.** TOML group addresses in device mode are rejected; choose ETS device
+  mode or TOML-addressed client mode. Move the old `knx-memory.bin` to `[system].state_dir`
+  after backing it up. A malformed `[knx].url`, a malformed global group address (`all_stop`, `knx_time` and the
   others) or an IPv6 `[knx].bind` now stops the start when the configuration loads, with the key named; before, the
-  mistake surfaced later or never. `knx-memory.bin` is format version 2: **an older SnapDog cannot read it**, starts the
+  mistake surfaced later or never. `knx-memory.bin` is format version 3: **an older SnapDog cannot read it**, starts the
   device unprogrammed and overwrites the file, so keep a copy before a downgrade. The device applies the parameters of
   the *last* ETS download (earlier releases kept applying those of the first one): check them in ETS after the upgrade.
   Behaviour changes: status is sent only when a value changes (a bus device that relied on the repeated send no longer

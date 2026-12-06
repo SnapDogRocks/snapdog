@@ -12,7 +12,9 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use knx_rs_core::address::{GroupAddress, IndividualAddress};
+#[cfg(test)]
+use knx_rs_core::address::GroupAddress;
+use knx_rs_core::address::IndividualAddress;
 use knx_rs_core::cemi::CemiFrame;
 use knx_rs_core::dpt::{Dpt, DptValue};
 use knx_rs_device::bau::Bau;
@@ -60,6 +62,131 @@ const ETS_PERSIST_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs
 
 /// Path for persisted ETS memory.
 const ETS_MEMORY_PATH: &str = "knx-memory.bin";
+
+/// Refuse to silently abandon or overwrite state written by the old CWD-based path.
+pub(super) fn ets_memory_path(state_dir: &str) -> Result<PathBuf> {
+    let cwd = std::env::current_dir().context("cannot determine legacy ETS state directory")?;
+    #[cfg(unix)]
+    if let Some((dir, group)) = shared_ets_directory()? {
+        validate_shared_ets_directory(&dir, group, 0)?;
+        let target = std::fs::canonicalize(dir)?.join(ETS_MEMORY_PATH);
+        ensure_no_other_ets_state(state_dir, &cwd, &target)?;
+        validate_shared_ets_file(&target, group)?;
+        return Ok(target);
+    }
+    ets_memory_path_at(state_dir, &cwd)
+}
+
+#[cfg(unix)]
+fn validate_shared_ets_file(path: &std::path::Path, group: u32) -> Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).context("cannot inspect shared ETS state"),
+    };
+    anyhow::ensure!(
+        metadata.is_file()
+            && !metadata.file_type().is_symlink()
+            && metadata.nlink() == 1
+            && metadata.gid() == group
+            && metadata.mode() & 0o7777 == 0o640,
+        "shared ETS state must be a regular file with one link, the configured group and mode 0640"
+    );
+    Ok(())
+}
+
+fn ets_memory_path_at(state_dir: &str, cwd: &std::path::Path) -> Result<PathBuf> {
+    let target = standard_ets_path(state_dir, cwd)?;
+    ensure_no_other_ets_state(state_dir, cwd, &target)?;
+    Ok(target)
+}
+
+fn standard_ets_path(state_dir: &str, cwd: &std::path::Path) -> Result<PathBuf> {
+    let cwd = std::fs::canonicalize(cwd).context("cannot resolve legacy ETS state directory")?;
+    let dir = PathBuf::from(state_dir);
+    let dir = if dir.is_absolute() {
+        dir
+    } else {
+        cwd.join(dir)
+    };
+    let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+    Ok(dir.join(ETS_MEMORY_PATH))
+}
+
+fn ensure_no_other_ets_state(
+    state_dir: &str,
+    cwd: &std::path::Path,
+    target: &std::path::Path,
+) -> Result<()> {
+    let legacy = std::fs::canonicalize(cwd)?.join(ETS_MEMORY_PATH);
+    for old in [legacy, standard_ets_path(state_dir, cwd)?] {
+        if old != target && path_exists_without_following(&old)? {
+            anyhow::bail!(
+                "Legacy ETS state exists at {}; back it up and move it to {} before starting. If both files exist, resolve the conflict manually; neither file was changed.",
+                old.display(),
+                target.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn path_exists_without_following(path: &std::path::Path) -> Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error).context("cannot check existing ETS state"),
+    }
+}
+
+#[cfg(unix)]
+fn shared_ets_directory() -> Result<Option<(PathBuf, u32)>> {
+    match (
+        std::env::var_os("SNAPDOG_KNX_STATE_DIR"),
+        std::env::var_os("SNAPDOG_KNX_STATE_GROUP"),
+    ) {
+        (None, None) => Ok(None),
+        (Some(dir), Some(group)) => {
+            let group = group
+                .to_str()
+                .context("invalid KNX state group")?
+                .parse::<u32>()
+                .context("invalid KNX state group")?;
+            Ok(Some((PathBuf::from(dir), group)))
+        }
+        _ => {
+            anyhow::bail!("SNAPDOG_KNX_STATE_DIR and SNAPDOG_KNX_STATE_GROUP must be set together")
+        }
+    }
+}
+
+#[cfg(unix)]
+fn validate_shared_ets_directory(dir: &std::path::Path, group: u32, owner: u32) -> Result<()> {
+    use std::os::unix::fs::MetadataExt as _;
+    anyhow::ensure!(
+        dir.is_absolute(),
+        "shared KNX state directory must be absolute"
+    );
+    let metadata =
+        std::fs::symlink_metadata(dir).context("cannot inspect shared KNX state directory")?;
+    anyhow::ensure!(
+        metadata.is_dir()
+            && !metadata.file_type().is_symlink()
+            && metadata.uid() == owner
+            && metadata.gid() == group
+            && metadata.mode() & 0o7777 == 0o2770,
+        "shared KNX state directory must be owned by root and the configured group, with mode 2770"
+    );
+    for ancestor in std::fs::canonicalize(dir)?.ancestors().skip(1) {
+        let entry = std::fs::metadata(ancestor).context("cannot inspect KNX state ancestor")?;
+        anyhow::ensure!(
+            entry.uid() == 0 && (entry.mode() & 0o022 == 0 || entry.mode() & 0o1000 != 0),
+            "untrusted KNX state directory ancestor"
+        );
+    }
+    Ok(())
+}
 
 // ── Persistence format ────────────────────────────────────────
 //
@@ -122,10 +249,33 @@ struct Persisted {
 impl Persisted {
     /// Whether the saved programming refers to the object numbers of this build.
     ///
-    /// A file without a product database version, or with another one, was programmed against
-    /// a different layout: restoring it would link group addresses to the wrong objects.
+    /// Version 15 only appends an MQTT username to the version 14 application parameters;
+    /// all version 14 communication object numbers and earlier offsets remain unchanged.
+    /// Other versions are not assumed compatible.
     fn matches_layout(&self) -> bool {
         self.layout == Some(group_objects::KNXPROD_APP_VERSION)
+            || (group_objects::KNXPROD_APP_VERSION == 15
+                && self.layout == Some(14)
+                && application_size_from_payload(&self.payload)
+                    .is_some_and(|size| size == 0 || size == mem::TOTAL_V14))
+    }
+}
+
+fn application_size_from_payload(payload: &[u8]) -> Option<usize> {
+    let bytes: [u8; 4] = payload.get(23..27)?.try_into().ok()?;
+    usize::try_from(u32::from_le_bytes(bytes)).ok()
+}
+
+/// A v14 application segment must keep its v14 envelope so an older firmware can
+/// still restore it after rollback. A v15 download switches the envelope to v15.
+fn persisted_application_layout(payload: &[u8]) -> u32 {
+    if group_objects::KNXPROD_APP_VERSION == 15
+        && application_size_from_payload(payload)
+            .is_some_and(|size| size == 0 || size == mem::TOTAL_V14)
+    {
+        14
+    } else {
+        group_objects::KNXPROD_APP_VERSION
     }
 }
 
@@ -166,7 +316,7 @@ fn persist_generation(
     let mut record = Vec::with_capacity(PERSIST_IA_RECORD + PERSIST_LAYOUT_RECORD);
     record.extend_from_slice(&ia.configured.to_le_bytes());
     record.extend_from_slice(&ia.assigned.to_le_bytes());
-    record.extend_from_slice(&group_objects::KNXPROD_APP_VERSION.to_le_bytes());
+    record.extend_from_slice(&persisted_application_layout(payload).to_le_bytes());
     let mut crc = crc32fast::Hasher::new();
     crc.update(payload);
     crc.update(&record);
@@ -201,10 +351,41 @@ fn persist_generation(
 }
 
 /// Replace `path` with `buf` so that a crash leaves either the old or the new file: a temp file
-/// of its own (two writers never share one), written with owner-only permissions (the file holds
-/// the MQTT, `AirPlay` and Subsonic passwords, the PSK and the API keys ETS parameters carry),
+/// of its own (two writers never share one), written with owner-only permissions by default (the
+/// file holds the MQTT, `AirPlay` and Subsonic passwords, the PSK and API keys). An explicitly
+/// configured, protected shared directory allows its dedicated group to read the file,
 /// flushed to disk, renamed over the target, and the rename flushed through the directory.
 fn write_atomically(path: &std::path::Path, buf: &[u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    let shared = shared_ets_directory().map_err(std::io::Error::other)?;
+    #[cfg(unix)]
+    let mode = if let Some((dir, group)) = shared {
+        validate_shared_ets_directory(&dir, group, 0).map_err(std::io::Error::other)?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| std::io::Error::other("ETS state has no parent"))?;
+        if std::fs::canonicalize(parent)? != std::fs::canonicalize(dir)? {
+            return Err(std::io::Error::other(
+                "ETS state is outside the configured shared directory",
+            ));
+        }
+        0o640
+    } else {
+        0o600
+    };
+    write_atomically_with_mode(
+        path,
+        buf,
+        #[cfg(unix)]
+        mode,
+    )
+}
+
+fn write_atomically_with_mode(
+    path: &std::path::Path,
+    buf: &[u8],
+    #[cfg(unix)] mode: u32,
+) -> std::io::Result<()> {
     use std::io::Write as _;
 
     static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -218,7 +399,7 @@ fn write_atomically(path: &std::path::Path, buf: &[u8]) -> std::io::Result<()> {
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
             options.open(&tmp)
         };
         let mut file = match open() {
@@ -230,11 +411,24 @@ fn write_atomically(path: &std::path::Path, buf: &[u8]) -> std::io::Result<()> {
             }
             other => other?,
         };
+        #[cfg(unix)]
+        if mode == 0o640 {
+            use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+            let parent = path
+                .parent()
+                .ok_or_else(|| std::io::Error::other("ETS state has no parent"))?;
+            if file.metadata()?.gid() != std::fs::metadata(parent)?.gid() {
+                return Err(std::io::Error::other(
+                    "ETS state file did not inherit the directory group",
+                ));
+            }
+            file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        }
         file.write_all(buf)?;
         file.sync_all()?;
         drop(file);
         std::fs::rename(&tmp, path)?;
-        // Make the rename itself durable. Not every platform can open a directory.
+        // A successful file fsync is not enough: the directory entry must also be durable.
         #[cfg(unix)]
         if let Some(dir) = path.parent().map(|d| {
             if d.as_os_str().is_empty() {
@@ -242,9 +436,8 @@ fn write_atomically(path: &std::path::Path, buf: &[u8]) -> std::io::Result<()> {
             } else {
                 d
             }
-        }) && let Ok(dir) = std::fs::File::open(dir)
-        {
-            let _ = dir.sync_all();
+        }) {
+            std::fs::File::open(dir)?.sync_all()?;
         }
         Ok(())
     })();
@@ -407,6 +600,10 @@ pub struct EtsParams {
     pub subsonic_pass: String,
     pub mqtt_broker: String,
     pub mqtt_topic: String,
+    /// Whether this parameter block comes from a product with an MQTT username field.
+    pub mqtt_username_supported: bool,
+    /// MQTT username programmed in ETS v15; empty for v14.
+    pub mqtt_username: String,
     /// MQTT password (secret, plaintext in ETS memory by design).
     pub mqtt_pass: String,
     /// `AirPlay` password (secret, plaintext in ETS memory by design).
@@ -513,7 +710,8 @@ fn compact_state(bau: &mut Bau) -> Option<Vec<u8>> {
 
     let app_at = app_segment(bau)?;
     let memory = bau.memory_area();
-    let app = memory.get(app_at..app_at.checked_add(mem::TOTAL)?)?;
+    let app_len = application_segment_size(bau)?;
+    let app = memory.get(app_at..app_at.checked_add(app_len)?)?;
     let addr = bau.addr_table_object().data(memory);
     let assoc = bau.assoc_table_object().data(memory);
     if addr.is_empty() || assoc.is_empty() {
@@ -528,9 +726,9 @@ fn compact_state(bau: &mut Bau) -> Option<Vec<u8>> {
     compact.extend_from_slice(assoc);
 
     let mut blob = Vec::with_capacity(RECORDS + VERSION + 4 + compact.len());
-    blob.extend_from_slice(&record(mem::TOTAL, addr.len())?); // address table object
-    blob.extend_from_slice(&record(mem::TOTAL + addr.len(), assoc.len())?); // association table object
-    blob.extend_from_slice(&record(0, mem::TOTAL)?); // application program object
+    blob.extend_from_slice(&record(app_len, addr.len())?); // address table object
+    blob.extend_from_slice(&record(app_len + addr.len(), assoc.len())?); // association table object
+    blob.extend_from_slice(&record(0, app_len)?); // application program object
     blob.extend_from_slice(version);
     blob.extend_from_slice(&u32::try_from(compact.len()).ok()?.to_le_bytes());
     blob.extend_from_slice(&compact);
@@ -576,17 +774,27 @@ fn app_segment(bau: &mut Bau) -> Option<usize> {
 /// download wrote.
 fn app_parameters(bau: &mut Bau) -> Option<EtsParams> {
     let at = app_segment(bau)?;
-    let block = bau.memory_area().get(at..at.checked_add(mem::TOTAL)?)?;
+    let size = application_segment_size(bau)?;
+    let block = bau.memory_area().get(at..at.checked_add(size)?)?;
     Some(parse_ets_memory(block))
+}
+
+/// The application table's serialized size, not the remainder of BAU memory:
+/// the address table may immediately follow a shorter v14 application segment.
+fn application_segment_size(bau: &Bau) -> Option<usize> {
+    let saved = bau.save();
+    let size = application_size_from_payload(&saved)?;
+    (size == mem::TOTAL_V14 || size == mem::TOTAL).then_some(size)
 }
 
 /// Parse ETS parameters from BAU memory area.
 #[allow(clippy::too_many_lines)]
 pub fn parse_ets_memory(data: &[u8]) -> EtsParams {
     let mut p = EtsParams::default();
-    if data.len() < mem::TOTAL {
+    if data.len() < mem::TOTAL && data.len() != mem::TOTAL_V14 {
         return p;
     }
+    p.mqtt_username_supported = data.len() >= mem::TOTAL;
     // Numeric — zones. A single "number of zones" byte replaces the former per-zone active
     // flags: zones 1..=NUM_ZONES are active (contiguous), the rest are off.
     let num_zones = usize::from(data[mem::NUM_ZONES]).min(MAX_ZONES);
@@ -686,6 +894,11 @@ pub fn parse_ets_memory(data: &[u8]) -> EtsParams {
     p.subsonic_pass = read_string(data, mem::GLOBAL_SUB_PASS, mem::GLOBAL_SUB_PASS_SIZE);
     p.mqtt_broker = read_string(data, mem::GLOBAL_MQTT_BROKER, mem::GLOBAL_MQTT_BROKER_SIZE);
     p.mqtt_topic = read_string(data, mem::GLOBAL_MQTT_TOPIC, mem::GLOBAL_MQTT_TOPIC_SIZE);
+    p.mqtt_username = read_string(
+        data,
+        mem::GLOBAL_MQTT_USERNAME,
+        mem::GLOBAL_MQTT_USERNAME_SIZE,
+    );
     // Secrets (plaintext in ETS memory by design — see RFC / product decision).
     p.mqtt_pass = read_string(data, mem::GLOBAL_MQTT_PASS, mem::GLOBAL_MQTT_PASS_SIZE);
     p.airplay_pass = read_string(
@@ -732,9 +945,16 @@ enum BauCmd {
     /// Write a value to a group object. The programmed associations decide the address.
     WriteObject { asap: u16, value: DptValue },
     /// Set programming mode on/off.
-    SetProgMode { enabled: bool },
+    SetProgMode {
+        enabled: bool,
+        reply: oneshot::Sender<()>,
+    },
     /// Get current programming mode state.
     GetProgMode { reply: oneshot::Sender<bool> },
+    /// Read live ETS device state without exposing parameter values or secrets.
+    GetStatus {
+        reply: oneshot::Sender<DeviceStatus>,
+    },
     /// Let the KNXnet/IP server end, as if its socket had failed (supervision tests).
     #[cfg(test)]
     RestartServer,
@@ -749,10 +969,42 @@ pub struct DevicePublisher {
     outbound_stats: Arc<OutboundStats>,
 }
 
+/// A live device snapshot. `programmed` describes memory, not durable persistence.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct DeviceStatus {
+    /// Whether the KNXnet/IP server currently has a bound socket.
+    pub online: bool,
+    /// Whether ETS has loaded programming into device memory; not a persistence guarantee.
+    pub programmed: bool,
+    /// Whether the address, association and application tables are loaded.
+    pub configured: bool,
+    /// Whether the individual-address programming mode is enabled.
+    pub programming_mode: bool,
+    /// Device individual address currently in use.
+    pub individual_address: String,
+    /// Number of loaded group addresses.
+    pub group_addresses: u16,
+    /// Number of loaded group-object associations.
+    pub associations: u16,
+}
+
 /// How long a management call (programming mode) and a status write wait for the device task.
 const DEVICE_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl DevicePublisher {
+    /// Read the device state, including whether the transport is currently bound.
+    pub async fn status(&self) -> Result<DeviceStatus, DeviceUnavailable> {
+        let (tx, rx) = oneshot::channel();
+        if !self.send_cmd(BauCmd::GetStatus { reply: tx }).await {
+            return Err(DeviceUnavailable);
+        }
+        let mut status = tokio::time::timeout(DEVICE_CALL_TIMEOUT, rx)
+            .await
+            .map_err(|_| DeviceUnavailable)?
+            .map_err(|_| DeviceUnavailable)?;
+        status.online = self.local_addr().is_some();
+        Ok(status)
+    }
     /// UDP address the KNXnet/IP device server is bound to, `None` while it is not up.
     #[must_use]
     pub fn local_addr(&self) -> Option<std::net::SocketAddr> {
@@ -777,11 +1029,14 @@ impl DevicePublisher {
 
 impl super::transport::KnxDeviceControl for DevicePublisher {
     async fn set_prog_mode(&self, enabled: bool) -> Result<(), DeviceUnavailable> {
-        if self.send_cmd(BauCmd::SetProgMode { enabled }).await {
-            Ok(())
-        } else {
-            Err(DeviceUnavailable)
+        let (reply, received) = oneshot::channel();
+        if !self.send_cmd(BauCmd::SetProgMode { enabled, reply }).await {
+            return Err(DeviceUnavailable);
         }
+        tokio::time::timeout(DEVICE_CALL_TIMEOUT, received)
+            .await
+            .map_err(|_| DeviceUnavailable)?
+            .map_err(|_| DeviceUnavailable)
     }
 
     async fn get_prog_mode(&self) -> Result<bool, DeviceUnavailable> {
@@ -902,7 +1157,7 @@ impl TableSummary {
             tracing::warn!(
                 "KNX device: no group object is associated with a group address, so snapdog \
                  neither reacts to nor sends group telegrams. Download the .knxprod from ETS \
-                 to this device or configure [[zone]].knx / [[client]].knx addresses."
+                 to this device."
             );
         }
     }
@@ -917,6 +1172,19 @@ impl TableSummary {
 fn restored_individual_address(saved: Option<IaRecord>, configured: u16) -> Option<u16> {
     let saved = saved?;
     (saved.configured == configured && saved.assigned != configured).then_some(saved.assigned)
+}
+
+/// A restart must never discard an ETS download whose durable write failed.
+fn persist_before_restart(
+    bau: &mut Bau,
+    path: Option<&std::path::Path>,
+    config_ia: u16,
+) -> Result<()> {
+    let path =
+        path.context("ETS persistence is disabled; refusing to restart and lose programming")?;
+    let state = persisted_state(bau);
+    persist_memory(path, &state, ia_record(bau, config_ia))
+        .with_context(|| format!("failed to persist ETS state to {}", path.display()))
 }
 
 /// Restore the persisted ETS programming and individual address into `bau`, if there is any.
@@ -990,7 +1258,7 @@ pub async fn start_device_transport(
             options
                 .memory_path
                 .clone()
-                .unwrap_or_else(|| PathBuf::from(ETS_MEMORY_PATH)),
+                .map_or_else(|| ets_memory_path(&config.system.state_dir), Ok)?,
         )
     } else {
         None
@@ -1016,11 +1284,8 @@ pub async fn start_device_transport(
             "ETS parameters loaded"
         );
         "ETS programming"
-    } else if build_tables_from_config(&mut bau, config) {
-        tracing::info!("No ETS programming found — using group addresses from TOML config");
-        "TOML configuration"
     } else {
-        tracing::info!("No ETS programming and no TOML group addresses");
+        tracing::info!("No ETS programming found; device awaits commissioning");
         "none"
     };
     TableSummary::of(&bau).log(origin);
@@ -1268,13 +1533,30 @@ async fn idle(task: &mut DeviceTask, delay: std::time::Duration) -> bool {
 /// Programming mode commands, which work with or without a server.
 fn handle_management_command(bau: &mut Bau, cmd: BauCmd) {
     match cmd {
-        BauCmd::SetProgMode { enabled } => {
+        BauCmd::SetProgMode { enabled, reply } => {
+            // A caller which timed out while this command was queued has abandoned it.
+            if reply.is_closed() {
+                return;
+            }
             knx_rs_device::device_object::set_prog_mode(bau.device_mut(), enabled);
             tracing::info!(enabled, "KNX programming mode changed");
+            let _ = reply.send(());
         }
         BauCmd::GetProgMode { reply } => {
             let enabled = knx_rs_device::device_object::prog_mode(bau.device());
             let _ = reply.send(enabled);
+        }
+        BauCmd::GetStatus { reply } => {
+            let summary = TableSummary::of(bau);
+            let _ = reply.send(DeviceStatus {
+                online: false,
+                programmed: ets_programmed(bau),
+                configured: summary.configured,
+                programming_mode: knx_rs_device::device_object::prog_mode(bau.device()),
+                individual_address: bau.individual_address().to_string(),
+                group_addresses: summary.group_addresses,
+                associations: summary.associations,
+            });
         }
         BauCmd::WriteObject { .. } => {}
         #[cfg(test)]
@@ -1402,26 +1684,25 @@ async fn bau_task_loop(task: &mut DeviceTask, mut server: DeviceServer) -> LoopE
                     // An empty memory is no reason to skip the write when a file from an
                     // earlier programming exists: a factory reset wipes the memory, and the
                     // file must say so, or the next start brings the old programming back.
-                    if let Some(path) = persist_path.as_ref()
-                        && (!bau.memory_area().is_empty()
-                            || bau.individual_address().raw() != *config_ia
-                            || path.exists()) {
-                            let state = persisted_state(bau);
-                            if let Err(e) = persist_memory(path, &state, ia_record(bau, *config_ia)) {
-                                tracing::warn!(error = %e, "Failed to persist ETS state before restart");
-                            } else {
-                                tracing::info!(bytes = state.len(), "ETS programming persisted before restart");
+                    if *restart_after_ets {
+                        match persist_before_restart(bau, persist_path.as_deref(), *config_ia) {
+                            Ok(()) => {
+                                tracing::info!("ETS programming persisted — restarting snapdog to apply parameters");
+                                crate::process::restart_process(); // does not return on success
+                            }
+                            Err(e) => {
+                                memory_dirty = persist_path.is_some();
+                                tracing::error!(error = %format_args!("{e:#}"), "ETS programming was not persisted; refusing restart");
                             }
                         }
-                    if *restart_after_ets {
-                        // Reboot into the new programming — the boot-time config
-                        // path (KEA-0004) then applies the ETS parameters.
-                        tracing::info!("ETS programming complete — restarting snapdog to apply parameters");
-                        crate::process::restart_process(); // does not return on success
                     } else {
-                        tracing::info!(
-                            "ETS programming complete — restart snapdog to apply the new parameters"
-                        );
+                        match persist_before_restart(bau, persist_path.as_deref(), *config_ia) {
+                            Ok(()) => tracing::info!("ETS programming persisted — restart snapdog to apply the new parameters"),
+                            Err(e) => {
+                                memory_dirty = persist_path.is_some();
+                                tracing::error!(error = %format_args!("{e:#}"), "ETS programming was not persisted");
+                            }
+                        }
                     }
                 }
 
@@ -1548,16 +1829,32 @@ fn spawn_persist(state: Vec<u8>, path: PathBuf, ia: IaRecord) -> tokio::task::Jo
 /// throwaway BAU purely to restore the memory image and parse it — no
 /// `DeviceServer` and no UDP bind — so it is safe to call at boot **before** the
 /// real KNX device transport starts (KEA-0004 boot-time apply).
-pub(super) fn load_persisted_ets_params(ia: IndividualAddress) -> Option<EtsParams> {
-    let saved = load_memory(std::path::Path::new(ETS_MEMORY_PATH)).ok()?;
-    if !saved.matches_layout() {
-        return None;
+pub(super) fn load_persisted_ets_params(
+    ia: IndividualAddress,
+    path: &std::path::Path,
+) -> Result<Option<EtsParams>> {
+    if !path
+        .try_exists()
+        .with_context(|| format!("checking ETS state {}", path.display()))?
+    {
+        return Ok(None);
     }
+    let saved = load_memory(path)
+        .with_context(|| format!("invalid or unreadable ETS state {}", path.display()))?;
+    anyhow::ensure!(
+        saved.matches_layout(),
+        "ETS state {} belongs to an incompatible product database; back it up and reprogram the device",
+        path.display()
+    );
     let mut bau = build_bau(ia);
-    if bau.restore(&saved.payload).is_err() || !ets_programmed(&bau) {
-        return None;
+    bau.restore(&saved.payload)
+        .map_err(|e| anyhow::anyhow!("failed to restore ETS state {}: {e:?}", path.display()))?;
+    if !ets_programmed(&bau) {
+        return Ok(None);
     }
-    app_parameters(&mut bau)
+    Ok(Some(app_parameters(&mut bau).context(
+        "ETS state is programmed but its application parameters are missing",
+    )?))
 }
 
 /// Build a BAU with all group objects configured with their DPTs and buffer sizes.
@@ -1609,12 +1906,13 @@ fn build_bau(ia: IndividualAddress) -> Bau {
     bau
 }
 
-/// Build address and association tables from TOML zone/client/global KNX addresses and
+/// Test helper: build address and association tables from zone/client/global addresses and
 /// install them as if ETS had downloaded them. Returns `false` when no address is configured.
 ///
 /// For an object with two addresses (a command and its status), the sending address comes
 /// first: the device stack sends to the first association and treats the others as listening
 /// addresses.
+#[cfg(test)]
 fn build_tables_from_config(bau: &mut Bau, config: &crate::config::AppConfig) -> bool {
     // Collect all (GA string, ASAP) pairs
     let mut ga_asap_pairs: Vec<(u16, u16)> = Vec::new();
@@ -1712,6 +2010,7 @@ fn build_tables_from_config(bau: &mut Bau, config: &crate::config::AppConfig) ->
 const INSTALL_SOURCE: u16 = 0xFFFF;
 
 /// Cut `data` into pieces an `A_Memory_Write` can carry.
+#[cfg(test)]
 const INSTALL_CHUNK: usize = 48;
 
 /// Load the address and association table into the BAU through the same management
@@ -1722,6 +2021,7 @@ const INSTALL_CHUNK: usize = 48;
 /// association table and the application program all report *loaded*, and those states are
 /// not reachable from outside the crate. Filling the runtime tables directly would receive
 /// telegrams but never send one.
+#[cfg(test)]
 fn install_tables(bau: &mut Bau, addr: &[u8], assoc: &[u8]) {
     use knx_rs_core::message::ApduType;
 
@@ -1932,6 +2232,50 @@ fn classify_group_frame(bau: &Bau, frame: &CemiFrame) -> GroupPolicy {
 mod tests {
     use super::group_objects::*;
     use super::*;
+
+    #[test]
+    fn programming_mode_acknowledges_execution_and_discards_abandoned_command() {
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        let (reply, mut received) = oneshot::channel();
+        handle_management_command(
+            &mut bau,
+            BauCmd::SetProgMode {
+                enabled: true,
+                reply,
+            },
+        );
+        assert_eq!(received.try_recv(), Ok(()));
+        assert!(knx_rs_device::device_object::prog_mode(bau.device()));
+
+        let (reply, received) = oneshot::channel();
+        drop(received);
+        handle_management_command(
+            &mut bau,
+            BauCmd::SetProgMode {
+                enabled: false,
+                reply,
+            },
+        );
+        assert!(knx_rs_device::device_object::prog_mode(bau.device()));
+    }
+
+    #[tokio::test]
+    async fn programming_mode_timeout_does_not_apply_queued_command_later() {
+        use crate::knx::KnxDeviceControl as _;
+        let (cmd_tx, mut cmd_rx) = mpsc::channel(1);
+        let (_addr_tx, local_addr) = watch::channel(None);
+        let publisher = DevicePublisher {
+            cmd_tx,
+            local_addr,
+            resync: Arc::new(Notify::new()),
+            outbound_stats: Arc::new(OutboundStats::default()),
+        };
+        assert!(publisher.set_prog_mode(true).await.is_err());
+        let command = cmd_rx.recv().await.unwrap();
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        handle_management_command(&mut bau, command);
+        assert!(!knx_rs_device::device_object::prog_mode(bau.device()));
+    }
 
     #[test]
     fn the_transport_clock_follows_no_wall_clock() {
@@ -2271,7 +2615,7 @@ mod tests {
         // A file written under another product database version, with a valid CRC.
         let mut raw = std::fs::read(&path).unwrap();
         let at = super::PERSIST_HEADER + 3 + super::PERSIST_IA_RECORD;
-        raw[at..at + 4].copy_from_slice(&(group_objects::KNXPROD_APP_VERSION - 1).to_le_bytes());
+        raw[at..at + 4].copy_from_slice(&(group_objects::KNXPROD_APP_VERSION - 2).to_le_bytes());
         let crc_at = raw.len() - 4;
         let crc = crc32fast::hash(&raw[super::PERSIST_HEADER..crc_at]);
         raw[crc_at..].copy_from_slice(&crc.to_le_bytes());
@@ -2364,8 +2708,8 @@ mod tests {
         let raw: crate::config::FileConfig = toml::from_str(
             r#"
             [knx]
-            role = "device"
-            individual_address = "1.1.100"
+            role = "client"
+            url = "udp://127.0.0.1:3671"
             all_stop = "0/0/1"
             all_mute = "0/0/2"
             all_mute_status = "0/0/3"
@@ -2393,7 +2737,7 @@ mod tests {
         crate::config::load_raw(raw).unwrap()
     }
 
-    /// A BAU the way `start_device_transport` builds it for a device ETS never programmed.
+    /// A synthetic BAU for testing address-table semantics.
     fn bau_from_toml(config: &crate::config::AppConfig) -> Bau {
         let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
         assert!(!bau.configured(), "no tables yet");
@@ -2622,6 +2966,67 @@ mod tests {
             1,
             "the parameters come from the segment the last download wrote"
         );
+    }
+
+    #[test]
+    fn version_14_programming_survives_without_reading_adjacent_tables_as_username() {
+        let mut blank = build_bau(IndividualAddress::from_raw(0x1164));
+        let blank_state = persisted_state(&mut blank);
+        assert_eq!(persisted_application_layout(&blank_state), 14);
+        assert!(
+            Persisted {
+                payload: blank_state,
+                ia: None,
+                layout: Some(14)
+            }
+            .matches_layout()
+        );
+        assert!(
+            !Persisted {
+                payload: vec![0; 10],
+                ia: None,
+                layout: Some(14)
+            }
+            .matches_layout()
+        );
+        let (addr, assoc) = toml_tables();
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        let mut params = vec![0; mem::TOTAL_V14];
+        params[mem::NUM_ZONES] = 2;
+        let app_at = allocate_segment(&mut bau, 4, params.len());
+        for (obj, data) in [(1u8, &addr), (2u8, &assoc)] {
+            let at = allocate_segment(&mut bau, obj, data.len());
+            write_segment(&mut bau, at, data);
+            complete(&mut bau, obj);
+        }
+        write_segment(&mut bau, app_at, &params);
+        complete(&mut bau, 4);
+        assert!(ets_programmed(&bau));
+        let parsed = app_parameters(&mut bau).unwrap();
+        assert_eq!(zones_of(&parsed), 2);
+        assert_eq!(parsed.mqtt_username, "");
+
+        let saved = persisted_state(&mut bau);
+        assert_eq!(persisted_application_layout(&saved), 14);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("knx-memory.bin");
+        persist_memory(&path, &saved, IA).unwrap();
+        let persisted = load_memory(&path).unwrap();
+        assert_eq!(persisted.layout, Some(14));
+        assert!(persisted.matches_layout());
+        let mut restored = build_bau(IndividualAddress::from_raw(0x1164));
+        restored.restore(&persisted.payload).unwrap();
+        assert_eq!(zones_of(&app_parameters(&mut restored).unwrap()), 2);
+        assert_eq!(TableSummary::of(&restored).group_addresses, 2);
+        assert_eq!(
+            restored.association_table().translate_asap(1),
+            bau.association_table().translate_asap(1)
+        );
+
+        // A later v15 download is written with the new version.
+        ets_download(&mut restored, 1, None);
+        let updated = persisted_state(&mut restored);
+        assert_eq!(persisted_application_layout(&updated), 15);
     }
 
     #[test]
@@ -2931,6 +3336,137 @@ mod tests {
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "the file holds passwords, keys and the PSK");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restart_requires_successful_ets_persistence() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("knx-memory.bin");
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        persist_before_restart(&mut bau, Some(&path), 0x1164).unwrap();
+        assert!(load_memory(&path).is_ok());
+        assert!(persist_before_restart(&mut bau, None, 0x1164).is_err());
+        assert!(
+            persist_before_restart(
+                &mut bau,
+                Some(&dir.path().join("missing/knx-memory.bin")),
+                0x1164
+            )
+            .is_err()
+        );
+        assert!(load_memory(&path).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restart_rejects_an_unflushable_directory_entry() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if rustix::process::geteuid().as_raw() == 0 {
+            return; // root may bypass directory read permissions
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("knx-memory.bin");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o300)).unwrap();
+        let mut bau = build_bau(IndividualAddress::from_raw(0x1164));
+        let result = persist_before_restart(&mut bau, Some(&path), 0x1164);
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(
+            result.is_err(),
+            "restart must not proceed when the rename cannot be synced"
+        );
+        assert!(
+            path.exists(),
+            "rename may have happened even though durability is unknown"
+        );
+    }
+
+    #[test]
+    fn legacy_state_requires_explicit_migration() {
+        let cwd = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let target = std::fs::canonicalize(state.path())
+            .unwrap()
+            .join(ETS_MEMORY_PATH);
+        assert_eq!(
+            ets_memory_path_at(state.path().to_str().unwrap(), cwd.path()).unwrap(),
+            target
+        );
+        std::fs::write(cwd.path().join(ETS_MEMORY_PATH), b"legacy").unwrap();
+        let error = ets_memory_path_at(state.path().to_str().unwrap(), cwd.path())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Legacy ETS state exists"));
+        assert!(!target.exists());
+        std::fs::write(&target, b"new").unwrap();
+        assert!(ets_memory_path_at(state.path().to_str().unwrap(), cwd.path()).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn shared_ets_state_requires_protected_directory_and_restricts_file_access() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
+        let dir = tempfile::Builder::new()
+            .prefix("snapdog-knx-")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let group = std::fs::metadata(dir.path()).unwrap().gid();
+        let owner = std::fs::metadata(dir.path()).unwrap().uid();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o2770)).unwrap();
+        validate_shared_ets_directory(dir.path(), group, owner).unwrap();
+        assert!(validate_shared_ets_directory(dir.path(), group.wrapping_add(1), owner).is_err());
+        let path = dir.path().join(ETS_MEMORY_PATH);
+        write_atomically_with_mode(&path, b"secret", 0o640).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o640);
+        validate_shared_ets_file(&path, group).unwrap();
+        let hardlink = dir.path().join("hardlink");
+        std::fs::hard_link(&path, &hardlink).unwrap();
+        assert!(validate_shared_ets_file(&path, group).is_err());
+        std::fs::remove_file(hardlink).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(validate_shared_ets_file(&path, group).is_err());
+        let link = dir.path().with_extension("link");
+        symlink(dir.path(), &link).unwrap();
+        assert!(validate_shared_ets_directory(&link, group, owner).is_err());
+        std::fs::remove_file(link).unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o2777)).unwrap();
+        assert!(validate_shared_ets_directory(dir.path(), group, owner).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn explicitly_shared_ets_file_is_group_readable_but_not_world_readable() {
+        use std::os::unix::fs::MetadataExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(ETS_MEMORY_PATH);
+        write_atomically_with_mode(&path, b"secret", 0o640).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().mode() & 0o777, 0o640);
+        validate_shared_ets_file(&path, std::fs::metadata(dir.path()).unwrap().gid()).unwrap();
+    }
+
+    #[test]
+    fn shared_ets_location_refuses_existing_standard_state() {
+        let cwd = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let shared = tempfile::tempdir().unwrap();
+        let target = std::fs::canonicalize(shared.path())
+            .unwrap()
+            .join(ETS_MEMORY_PATH);
+        let state_dir = state.path().to_str().unwrap();
+        ensure_no_other_ets_state(state_dir, cwd.path(), &target).unwrap();
+        std::fs::write(state.path().join(ETS_MEMORY_PATH), b"existing").unwrap();
+        assert!(ensure_no_other_ets_state(state_dir, cwd.path(), &target).is_err());
+        assert!(!target.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_legacy_ets_symlink_does_not_get_ignored() {
+        use std::os::unix::fs::symlink;
+        let cwd = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        symlink("missing", cwd.path().join(ETS_MEMORY_PATH)).unwrap();
+        assert!(ets_memory_path_at(state.path().to_str().unwrap(), cwd.path()).is_err());
     }
 
     #[test]

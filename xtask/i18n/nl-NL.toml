@@ -72,6 +72,7 @@
 "MAC address" = "MAC-adres"
 "MQTT base topic" = "MQTT-basistopic"
 "MQTT broker" = "MQTT-broker"
+"MQTT username" = "MQTT-gebruikersnaam"
 "MQTT password" = "MQTT-wachtwoord"
 "Max. volume" = "Max. volume"
 "Presence auto-off (s)" = "Aanwezigheid auto-uit (s)"
