@@ -762,6 +762,18 @@ async fn file_bootstrap_uses_persisted_ets_parameters() {
     let cfg = ets_style_config("", "");
     let mut programming = ets_links();
     programming.params[mem::NUM_CLIENTS] = 0;
+    let broker = b"mqtt.example:1883";
+    programming.params[mem::GLOBAL_MQTT_BROKER..mem::GLOBAL_MQTT_BROKER + broker.len()]
+        .copy_from_slice(broker);
+    let file = tmp.path().join("snapdog.toml");
+    std::fs::write(&file, format!("name = 'Installation'\n[system]\nstate_dir = {:?}\n[mqtt]\nbroker = 42\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
+    let unprogrammed =
+        config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    assert!(!unprogrammed.ets_application_active);
+    assert!(
+        unprogrammed.mqtt_problem.is_some(),
+        "the active bootstrap MQTT error is reported before commissioning"
+    );
     let dev = start_device(&cfg, memory.clone()).await;
     let mut ets = connect(&dev).await;
     ets_download(&mut ets, &programming).await;
@@ -769,13 +781,25 @@ async fn file_bootstrap_uses_persisted_ets_parameters() {
     dev.bridge.shutdown().await;
     assert!(memory.is_file());
 
-    let file = tmp.path().join("snapdog.toml");
-    std::fs::write(&file, format!("name = 'Installation'\n[system]\nstate_dir = {:?}\n[knx]\nrole = 'device'\nindividual_address = '1.1.100'\n[[zone]]\nname = 'Bootstrap'\n", tmp.path().to_str().unwrap())).unwrap();
     let loaded = config::load_with_overrides(Some(&file), &config::Overrides::default()).unwrap();
+    assert!(loaded.ets_application_active);
     assert_eq!(loaded.zones.len(), 2);
     assert_eq!(loaded.name, "Installation");
     assert_eq!(loaded.zones[0].name, "Zone 1");
     assert_eq!(loaded.zones[1].name, "Zone 2");
+    assert!(
+        loaded.mqtt.is_some(),
+        "the ETS MQTT configuration remains active"
+    );
+    assert!(
+        loaded.mqtt_problem.is_none(),
+        "the ignored bootstrap error must not invalidate ETS settings"
+    );
+    assert!(loaded.notices.iter().any(|notice| {
+        notice
+            .message
+            .contains("Invalid bootstrap [mqtt] was ignored")
+    }));
 
     std::fs::write(&memory, b"corrupt").unwrap();
     let error = format!(

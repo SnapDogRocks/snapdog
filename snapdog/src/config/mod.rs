@@ -340,24 +340,38 @@ pub fn load_with_overrides(path: Option<&Path>, overrides: &Overrides) -> Result
         let notices = apply_overrides(&mut raw, overrides)?;
         validate_knx_configuration_source(&raw)?;
         let device = raw.knx.as_ref().is_some_and(|k| k.role == KnxRole::Device);
+        let mut ets_applied = false;
         if let Some(knx) = raw.knx.as_ref().filter(|k| k.role == KnxRole::Device) {
             validate_knx_role(knx)?;
             validate_knx_addresses(&raw)?;
             let _ = expand_paths(&mut raw, &|p| Path::new(p).exists());
             let address = raw.knx.as_ref().and_then(|k| k.individual_address.clone());
-            raw = crate::knx::ets_device_config(raw, address.as_deref())?;
+            (raw, ets_applied) =
+                crate::knx::ets_device_config_with_source(raw, address.as_deref())?;
         }
         let mut config = load_raw_inner(raw, device, overrides)
             .with_context(|| format!("Failed to load {}", path.display()))?;
+        config.ets_application_active = ets_applied;
         for notice in notices {
             config.warn(notice);
         }
-        finish(&mut config, unknown, mqtt_problem);
+        if ets_applied && mqtt_problem.is_some() {
+            config.warn("Invalid bootstrap [mqtt] was ignored because the application configuration came from ETS. Fix the TOML before switching to client mode or commissioning without ETS state.");
+        }
+        finish(
+            &mut config,
+            unknown,
+            if ets_applied { None } else { mqtt_problem },
+        );
         Ok(config)
     } else {
-        let raw =
-            crate::knx::ets_device_config(FileConfig::default(), overrides.knx_device.as_deref())?;
-        load_raw_inner(raw, true, overrides)
+        let (raw, ets_applied) = crate::knx::ets_device_config_with_source(
+            FileConfig::default(),
+            overrides.knx_device.as_deref(),
+        )?;
+        let mut config = load_raw_inner(raw, true, overrides)?;
+        config.ets_application_active = ets_applied;
+        Ok(config)
     }
 }
 
@@ -589,6 +603,7 @@ fn load_raw_inner(
     let name = raw.name;
 
     let mut config = AppConfig {
+        ets_application_active: false,
         name,
         system: raw.system,
         audio: raw.audio,

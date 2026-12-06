@@ -28,12 +28,11 @@ const ETS_ICON: &str = "🎵";
 /// Default KNX individual address when none is given (15.15.255).
 const DEFAULT_IA: &str = crate::config::DEFAULT_KNX_DEVICE_ADDRESS;
 
-/// Build the effective `FileConfig` for KNX **device mode** started without a
-/// TOML config.
+/// Build the effective `FileConfig` for KNX **device mode**, with an optional TOML bootstrap.
 ///
 /// If the device has been programmed by ETS (persisted memory exists and reports
 /// configured), its parameters provide the config; otherwise built-in defaults
-/// are used. `addr` is the CLI-provided individual address. This is the boot-time
+/// or the bootstrap is used. `addr` is the configured individual address. This is the boot-time
 /// half of RFC KEA-0004 — the returned `FileConfig` is resolved by the normal
 /// `config::load_raw_no_validate` pipeline.
 ///
@@ -41,18 +40,30 @@ const DEFAULT_IA: &str = crate::config::DEFAULT_KNX_DEVICE_ADDRESS;
 ///
 /// Returns an error if the individual address or persisted ETS state is invalid or inaccessible.
 pub fn ets_device_config(base: FileConfig, addr: Option<&str>) -> anyhow::Result<FileConfig> {
+    ets_device_config_with_source(base, addr).map(|(config, _)| config)
+}
+
+/// Also report whether a complete ETS configuration replaced the bootstrap settings.
+///
+/// # Errors
+///
+/// Returns an error if the individual address or persisted ETS state is invalid or inaccessible.
+pub fn ets_device_config_with_source(
+    base: FileConfig,
+    addr: Option<&str>,
+) -> anyhow::Result<(FileConfig, bool)> {
     if base
         .knx
         .as_ref()
         .is_some_and(|k| k.persist_ets_config == Some(false))
     {
-        return Ok(base);
+        return Ok((base, false));
     }
     let ia = IndividualAddress::from_str(addr.unwrap_or(DEFAULT_IA))
         .map_err(|e| anyhow::anyhow!("Invalid KNX individual address: {e}"))?;
     let path = ets_memory_path(&base.system.state_dir)?;
     let Some(ets) = load_persisted_ets_params(ia, &path)? else {
-        return Ok(base);
+        return Ok((base, false));
     };
     // Keep host-level bootstrap and HTTP security settings, but never mix the
     // application's zones, clients, sources or audio settings from TOML with ETS.
@@ -71,7 +82,7 @@ pub fn ets_device_config(base: FileConfig, addr: Option<&str>) -> anyhow::Result
         radios = cfg.radio.len(),
         "Applied ETS-programmed parameters as configuration"
     );
-    Ok(cfg)
+    Ok((cfg, true))
 }
 
 /// Map the raw ETS `log_level` byte to a [`LogLevel`]. Must match the xtask

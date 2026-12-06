@@ -1501,6 +1501,9 @@ pub struct RawRadioConfig {
 /// Fully resolved application configuration. All conventions applied.
 #[derive(Debug, Clone)]
 pub struct AppConfig {
+    /// True only when ETS application parameters were loaded at this process start.
+    /// A later in-memory download does not change the active application configuration.
+    pub ets_application_active: bool,
     /// Server display name.
     pub name: String,
     /// System settings.
