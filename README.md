@@ -19,6 +19,7 @@ One binary. AirPlay + Spotify + Subsonic + MQTT + KNX. Snapcast-based audio deli
 
 SnapDog turns a Linux box (or a Mac) into a synchronized multi-room audio system with deep smart home integration. It embeds a [Snapcast](https://github.com/badaix/snapcast) compatible server completely reimplemented in pure Rust (see [snapcast-rs](https://github.com/metaneutrons/snapcast-rs)), runs AirPlay and Spotify Connect receivers per zone, streams from subsonic-compatible media servers like [Navidrome](https://www.navidrome.org), plays internet radio — and bridges everything tightly to MQTT and KNX.
 
+**iOS client beta:** [Join the SnapDog beta for iPhone and iPad on TestFlight](https://testflight.apple.com/join/UMQhgXUn).
 
 
 ## Features
