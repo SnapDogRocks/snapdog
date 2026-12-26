@@ -64,6 +64,8 @@ targets:
         CFBundleName: SnapDog Server
         CFBundleDisplayName: SnapDog Server
         CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSHumanReadableCopyright: "Copyright © 2026 Fabian Schmieder. All rights reserved."
         SUFeedURL: "https://updates.snapdog.cc/helper/appcast.xml"
         SUPublicEDKey: "KIg907mzCZc4rIUC2zNxtu2HOxy1tDVSOOKrix2ZR9w="
