@@ -551,8 +551,33 @@ jobs:
           fi
           lipo -create "$ARM_BIN" "$X86_BIN" -output snapdog-universal
           file snapdog-universal
+      - name: Derive macOS bundle versions
+        id: bundle-version
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([-+]|$) ]]; then
+            echo '::error::Cannot derive numeric macOS bundle versions from the release version'
+            exit 1
+          fi
+          # Already-shipped apps all report build 1 even though their tags are 0.x.
+          # Reserve both 0.x and 1.x build numbers; offset the major so Sparkle
+          # considers this build newer without changing the user-visible version.
+          # Only stable builds are published to the live appcast.
+          major=${BASH_REMATCH[1]}
+          minor=${BASH_REMATCH[2]}
+          patch=${BASH_REMATCH[3]}
+          {
+            echo "marketing=${major}.${minor}.${patch}"
+            echo "build=$((major + 2)).${minor}.${patch}"
+          } >> "$GITHUB_OUTPUT"
       - name: Build Swift app
         working-directory: macos-helper/SnapDogServer
+        env:
+          BUNDLE_MARKETING_VERSION: ${{ steps.bundle-version.outputs.marketing }}
+          BUNDLE_BUILD_VERSION: ${{ steps.bundle-version.outputs.build }}
         run: |
           xcodebuild -project "SnapDog Server.xcodeproj" \
             -scheme "SnapDog Server" \
@@ -560,12 +585,22 @@ jobs:
             -arch arm64 -arch x86_64 \
             -derivedDataPath build \
             ONLY_ACTIVE_ARCH=NO \
-            MARKETING_VERSION=${{ needs.meta.outputs.version }} \
-            CURRENT_PROJECT_VERSION=${{ needs.meta.outputs.version }} \
+            MARKETING_VERSION="$BUNDLE_MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUNDLE_BUILD_VERSION" \
             CODE_SIGN_IDENTITY="Developer ID Application: Fabian Schmieder (${{ secrets.APPLE_TEAM_ID }})" \
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} \
             build
+      - name: Verify the built app's versions before signing and packaging
+        working-directory: macos-helper/SnapDogServer
+        env:
+          BUNDLE_MARKETING_VERSION: ${{ steps.bundle-version.outputs.marketing }}
+          BUNDLE_BUILD_VERSION: ${{ steps.bundle-version.outputs.build }}
+        run: |
+          set -euo pipefail
+          plist='build/Build/Products/Release/SnapDog Server.app/Contents/Info.plist'
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "$BUNDLE_MARKETING_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$plist")" = "$BUNDLE_BUILD_VERSION"
       - name: Assemble and sign app bundle
         env:
           IDENTITY: "Developer ID Application: Fabian Schmieder (${{ secrets.APPLE_TEAM_ID }})"
@@ -677,6 +712,8 @@ jobs:
         env:
           SPARKLE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           IS_PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+          BUNDLE_MARKETING_VERSION: ${{ steps.bundle-version.outputs.marketing }}
+          BUNDLE_BUILD_VERSION: ${{ steps.bundle-version.outputs.build }}
         run: |
           VERSION=${{ needs.meta.outputs.version }}
           TAG=${{ needs.meta.outputs.tag }}
@@ -713,7 +750,7 @@ jobs:
 
           LENGTH=$(stat -f%z "$DMG")
 
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">\n  <channel>\n    <title>SnapDog Server</title>\n    <item>\n      <title>Version %s</title>\n%s      <sparkle:version>%s</sparkle:version>\n      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>\n      <enclosure url="https://github.com/SnapDogRocks/snapdog/releases/download/%s/%s"\n        sparkle:edSignature="%s"\n        length="%s"\n        type="application/octet-stream"/>\n    </item>\n  </channel>\n</rss>\n' "$VERSION" "$CHANNEL_LINE" "$VERSION" "$TAG" "$DMG" "$SIGNATURE" "$LENGTH" > appcast.xml
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">\n  <channel>\n    <title>SnapDog Server</title>\n    <item>\n      <title>Version %s</title>\n%s      <sparkle:version>%s</sparkle:version>\n      <sparkle:shortVersionString>%s</sparkle:shortVersionString>\n      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>\n      <enclosure url="https://github.com/SnapDogRocks/snapdog/releases/download/%s/%s"\n        sparkle:edSignature="%s"\n        length="%s"\n        type="application/octet-stream"/>\n    </item>\n  </channel>\n</rss>\n' "$VERSION" "$CHANNEL_LINE" "$BUNDLE_BUILD_VERSION" "$BUNDLE_MARKETING_VERSION" "$TAG" "$DMG" "$SIGNATURE" "$LENGTH" > appcast.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
         with:
           name: snapdog-macos-app

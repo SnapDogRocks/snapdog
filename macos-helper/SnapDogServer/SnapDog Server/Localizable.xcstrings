@@ -1,6 +1,3450 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Configuration Saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfiguration gespeichert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración guardada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration enregistrée"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuratie opgeslagen"
+          }
+        }
+      }
+    },
+    "The server is still using its previous configuration. Restart to apply the saved changes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server verwendet noch die bisherige Konfiguration. Starte ihn neu, um die gespeicherten Änderungen anzuwenden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor sigue usando la configuración anterior. Reinícialo para aplicar los cambios guardados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur utilise encore sa configuration précédente. Redémarrez-le pour appliquer les modifications enregistrées."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De server gebruikt nog de vorige configuratie. Start de server opnieuw om de opgeslagen wijzigingen toe te passen."
+          }
+        }
+      }
+    },
+    "The server is running.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server läuft."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor está en funcionamiento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur est en cours d’exécution."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De server draait."
+          }
+        }
+      }
+    },
+    "The server has not been started.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ist noch nicht gestartet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor aún no se ha iniciado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur n’a pas encore été démarré."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De server is nog niet gestart."
+          }
+        }
+      }
+    },
+    "Save Location": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherort"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ubicación del archivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emplacement d’enregistrement"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opslaglocatie"
+          }
+        }
+      }
+    },
+    "SnapDog uses this file automatically. You don’t need to choose a folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog verwendet diese Datei automatisch. Du musst keinen Ordner auswählen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog usa este archivo automáticamente. No tienes que elegir una carpeta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog utilise automatiquement ce fichier. Vous n’avez pas à choisir de dossier."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog gebruikt dit bestand automatisch. Je hoeft geen map te kiezen."
+          }
+        }
+      }
+    },
+    "Saved To": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert unter"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado en"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré dans"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgeslagen in"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar en Finder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher dans le Finder"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon in Finder"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertig"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminé"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gereed"
+          }
+        }
+      }
+    },
+    "Configuration File": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfigurationsdatei"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo de configuración"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichier de configuration"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuratiebestand"
+          }
+        }
+      }
+    },
+    "SnapDog will replace the file at %@. The original will be saved in a private backup folder. The replacement is local-only and contains no zones.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog ersetzt die Datei unter %@. Das Original wird in einem privaten Sicherungsordner gespeichert. Die neue Datei erlaubt nur lokalen Zugriff und enthält keine Zonen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog sustituirá el archivo en %@. El original se guardará en una carpeta de copia de seguridad privada. El nuevo archivo solo permite el acceso local y no contiene zonas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog remplacera le fichier à l’emplacement %@. L’original sera enregistré dans un dossier de sauvegarde privé. Le nouveau fichier n’autorise que l’accès local et ne contient aucune zone."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog vervangt het bestand op %@. Het origineel wordt in een privémap voor back-ups opgeslagen. Het nieuwe bestand staat alleen lokale toegang toe en bevat geen zones."
+          }
+        }
+      }
+    },
+    "API key changes are saved to the macOS Keychain only when you click Apply API Key Changes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen an API-Schlüsseln werden erst mit „API-Schlüssel übernehmen“ im macOS-Schlüsselbund gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los cambios en las claves de API solo se guardan en el llavero de macOS al pulsar «Aplicar cambios a las claves de API»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les modifications des clés d’API ne sont enregistrées dans le trousseau macOS que lorsque vous cliquez sur « Appliquer les modifications des clés d’API »."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wijzigingen aan API-sleutels worden pas in de macOS-sleutelhanger opgeslagen als je op ‘Wijzigingen aan API-sleutels toepassen’ klikt."
+          }
+        }
+      }
+    },
+    "API key changes applied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüsseländerungen übernommen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios en las claves de API aplicados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifications des clés d’API appliquées"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wijzigingen aan API-sleutels toegepast"
+          }
+        }
+      }
+    },
+    "Server settings save automatically. A running server uses the saved changes after restart.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servereinstellungen werden automatisch gespeichert. Bei laufendem Server werden die Änderungen erst nach dem Neustart wirksam."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los ajustes del servidor se guardan automáticamente. Si el servidor está en marcha, los cambios se aplican al reiniciarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les réglages du serveur s’enregistrent automatiquement. Si le serveur est en cours d’exécution, les modifications s’appliquent après son redémarrage."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverinstellingen worden automatisch opgeslagen. Als de server draait, worden de wijzigingen na opnieuw starten van kracht."
+          }
+        }
+      }
+    },
+    "Choose a network address assigned to this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine Netzwerkadresse, die diesem Mac zugewiesen ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una dirección de red asignada a este Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez une adresse réseau attribuée à ce Mac."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een netwerkadres dat aan deze Mac is toegewezen."
+          }
+        }
+      }
+    },
+    "Streaming bind address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse für den Audiostream"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección de escucha del audio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse d’écoute du flux audio"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luisteradres voor audiostream"
+          }
+        }
+      }
+    },
+    "Use network default": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerkstandard verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar el valor de red predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser le réglage réseau par défaut"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netwerkstandaard gebruiken"
+          }
+        }
+      }
+    },
+    "Use 127.0.0.1 to restrict Snapcast audio to this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende 127.0.0.1, um Snapcast-Audio auf diesen Mac zu beschränken."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa 127.0.0.1 para limitar el audio Snapcast a este Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez 127.0.0.1 pour limiter l’audio Snapcast à ce Mac."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik 127.0.0.1 om Snapcast-audio te beperken tot deze Mac."
+          }
+        }
+      }
+    },
+    "Allow Snapcast speakers over the network": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapcast-Lautsprecher im Netzwerk zulassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir altavoces Snapcast en la red"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser les enceintes Snapcast sur le réseau"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapcast-luidsprekers via het netwerk toestaan"
+          }
+        }
+      }
+    },
+    "The network audio stream is not authenticated. Enable this only on a trusted network.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Audiostream im Netzwerk ist nicht geschützt. Aktiviere dies nur in einem vertrauenswürdigen Netzwerk."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La transmisión de audio no requiere autenticación. Actívala solo en una red de confianza."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le flux audio sur le réseau ne requiert pas d’authentification. Activez cette option uniquement sur un réseau de confiance."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De audiostream op het netwerk vereist geen authenticatie. Schakel dit alleen in op een vertrouwd netwerk."
+          }
+        }
+      }
+    },
+    "Snapcast audio": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapcast-Audio"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Snapcast"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Snapcast"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapcast-audio"
+          }
+        }
+      }
+    },
+    "Network access enabled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerkzugriff aktiviert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acceso desde la red activado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accès réseau activé"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netwerktoegang ingeschakeld"
+          }
+        }
+      }
+    },
+    "This Mac only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur dieser Mac"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo este Mac"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce Mac uniquement"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen deze Mac"
+          }
+        }
+      }
+    },
+    "After commissioning, ETS supplies the audio settings. Check the network access of the commissioned server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach der Inbetriebnahme liefert ETS die Audioeinstellungen. Prüfe den Netzwerkzugriff des eingerichteten Servers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras la puesta en servicio, ETS proporciona los ajustes de audio. Comprueba el acceso desde la red al servidor configurado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après la mise en service, ETS fournit les réglages audio. Vérifiez l’accès réseau du serveur configuré."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na de inbedrijfstelling levert ETS de audio-instellingen. Controleer de netwerktoegang van de ingerichte server."
+          }
+        }
+      }
+    },
+    "Standard setup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardeinrichtung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración estándar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration standard"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standaardconfiguratie"
+          }
+        }
+      }
+    },
+    "KNX gateway": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-Gateway"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasarela KNX"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passerelle KNX"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-gateway"
+          }
+        }
+      }
+    },
+    "KNX device (ETS)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-Gerät (ETS)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivo KNX (ETS)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appareil KNX (ETS)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-apparaat (ETS)"
+          }
+        }
+      }
+    },
+    "Create a playback zone and configure integrations later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lege eine Wiedergabezone an und richte Integrationen später ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea una zona de reproducción y configura las integraciones más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créez une zone de lecture et configurez les intégrations plus tard."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak een afspeelzone en stel integraties later in."
+          }
+        }
+      }
+    },
+    "Connect to a KNX/IP gateway. Group addresses are configured in SnapDog.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinde SnapDog mit einem KNX/IP-Gateway. Die Gruppenadressen konfigurierst du in SnapDog."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta con una pasarela KNX/IP. Las direcciones de grupo se configuran en SnapDog."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez une passerelle KNX/IP. Les adresses de groupe se configurent dans SnapDog."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbind met een KNX/IP-gateway. Je stelt groepsadressen in SnapDog in."
+          }
+        }
+      }
+    },
+    "Commission SnapDog in ETS. ETS supplies zones and group addresses.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimm SnapDog in ETS in Betrieb. ETS liefert Zonen und Gruppenadressen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pon SnapDog en servicio en ETS. ETS proporciona las zonas y las direcciones de grupo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettez SnapDog en service dans ETS. ETS fournit les zones et les adresses de groupe."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stel SnapDog in bedrijf in ETS. ETS levert de zones en groepsadressen."
+          }
+        }
+      }
+    },
+    "This configuration must be edited in Settings or in the TOML file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeite diese Konfiguration in den Einstellungen oder in der TOML-Datei."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edita esta configuración en Ajustes o en el archivo TOML."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifiez cette configuration dans les réglages ou dans le fichier TOML."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewerk deze configuratie in Instellingen of in het TOML-bestand."
+          }
+        }
+      }
+    },
+    "Enter a name for the first zone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib der ersten Zone einen Namen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce un nombre para la primera zona."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez un nom pour la première zone."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef de eerste zone een naam."
+          }
+        }
+      }
+    },
+    "Enter the address of the KNX/IP gateway.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die Adresse des KNX/IP-Gateways ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la dirección de la pasarela KNX/IP."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’adresse de la passerelle KNX/IP."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer het adres van de KNX/IP-gateway in."
+          }
+        }
+      }
+    },
+    "Enter the KNX individual address assigned to SnapDog.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die individuelle KNX-Adresse für SnapDog ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la dirección individual KNX asignada a SnapDog."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’adresse individuelle KNX attribuée à SnapDog."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer het aan SnapDog toegewezen individuele KNX-adres in."
+          }
+        }
+      }
+    },
+    "Set Up Server…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server einrichten …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurar servidor…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurer le serveur…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server instellen…"
+          }
+        }
+      }
+    },
+    "Set Up SnapDog Server": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog Server einrichten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurar SnapDog Server"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurer SnapDog Server"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog Server instellen"
+          }
+        }
+      }
+    },
+    "Choose how to configure SnapDog.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle die Einrichtungsart für SnapDog."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige cómo configurar SnapDog."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez le mode de configuration de SnapDog."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies hoe je SnapDog instelt."
+          }
+        }
+      }
+    },
+    "Enter the details for this setup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die Angaben für diese Einrichtung ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce los datos de esta configuración."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez les informations de cette configuration."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer de gegevens voor deze configuratie in."
+          }
+        }
+      }
+    },
+    "Add your first playback zone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lege deine erste Wiedergabezone an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade tu primera zona de reproducción."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutez votre première zone de lecture."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg je eerste afspeelzone toe."
+          }
+        }
+      }
+    },
+    "Review the configuration before saving.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Konfiguration vor dem Speichern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa la configuración antes de guardarla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez la configuration avant de l’enregistrer."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer de configuratie voordat je deze opslaat."
+          }
+        }
+      }
+    },
+    "Configuration method": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einrichtungsart"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Método de configuración"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode de configuration"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuratiemethode"
+          }
+        }
+      }
+    },
+    "Living Room": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wohnzimmer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salón"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salon"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woonkamer"
+          }
+        }
+      }
+    },
+    "Use the name of the room or area where you want to play music.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende den Namen des Raums oder Bereichs, in dem du Musik hörst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa el nombre de la habitación o zona donde quieras reproducir música."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez le nom de la pièce ou de l’espace où écouter de la musique."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik de naam van de kamer of ruimte waar je muziek wilt afspelen."
+          }
+        }
+      }
+    },
+    "Enter the gateway’s address and port. Add group addresses in Settings after setup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib Adresse und Port des Gateways ein. Ergänze Gruppenadressen nach der Einrichtung in den Einstellungen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce la dirección y el puerto de la pasarela. Añade las direcciones de grupo en Ajustes cuando termines."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez l’adresse et le port de la passerelle. Ajoutez les adresses de groupe dans les réglages après la configuration."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voer het adres en de poort van de gateway in. Voeg na de configuratie groepsadressen toe in Instellingen."
+          }
+        }
+      }
+    },
+    "Enable programming mode when you are ready to commission the device in ETS.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiviere den Programmiermodus, wenn du das Gerät in ETS in Betrieb nehmen willst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa el modo de programación cuando vayas a poner el dispositivo en servicio en ETS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activez le mode programmation au moment de mettre l’appareil en service dans ETS."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schakel de programmeermodus in wanneer je het apparaat in bedrijf wilt stellen in ETS."
+          }
+        }
+      }
+    },
+    "KNX programming mode will be active at startup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Start ist der KNX-Programmiermodus aktiv."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modo de programación KNX se activará al iniciar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le mode programmation KNX sera actif au démarrage."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De KNX-programmeermodus is actief bij het opstarten."
+          }
+        }
+      }
+    },
+    "The web interface will initially be available only on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Weboberfläche ist zunächst nur auf diesem Mac erreichbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al principio, la interfaz web solo estará disponible en este Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Au départ, l’interface web est accessible uniquement sur ce Mac."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De webinterface is aanvankelijk alleen op deze Mac beschikbaar."
+          }
+        }
+      }
+    },
+    "Only the first zone will be added. Your existing settings stay in place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die erste Zone wird ergänzt. Deine vorhandenen Einstellungen bleiben erhalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se añadirá la primera zona. Se conservarán los ajustes existentes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seule la première zone sera ajoutée. Vos réglages sont conservés."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen de eerste zone wordt toegevoegd. Je bestaande instellingen blijven behouden."
+          }
+        }
+      }
+    },
+    "SnapDog checks the configuration before saving. Saving does not start the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog prüft die Konfiguration vor dem Speichern. Dabei startet der Server nicht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog comprueba la configuración antes de guardarla. Guardar no inicia el servidor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog vérifie la configuration avant de l’enregistrer. L’enregistrement ne démarre pas le serveur."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SnapDog controleert de configuratie voordat deze wordt opgeslagen. Opslaan start de server niet."
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atrás"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retour"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terug"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortfahren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ga door"
+          }
+        }
+      }
+    },
+    "Check and Save": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfen und speichern"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobar y guardar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier et enregistrer"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleren en opslaan"
+          }
+        }
+      }
+    },
+    "Give each zone a different name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib jeder Zone einen eigenen Namen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asigna un nombre distinto a cada zona."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Donnez un nom différent à chaque zone."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef elke zone een andere naam."
+          }
+        }
+      }
+    },
+    "Check the client names, addresses and client policy.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe Clientnamen, Adressen und die Einstellung für unbekannte Clients."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba los nombres, las direcciones y la política de clientes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez les noms, les adresses et la politique des clients."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer de namen, adressen en het beleid voor clients."
+          }
+        }
+      }
+    },
+    "Check the MAC address of this client.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die MAC-Adresse dieses Clients."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba la dirección MAC de este cliente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez l’adresse MAC de ce client."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer het MAC-adres van deze client."
+          }
+        }
+      }
+    },
+    "Choose an existing zone for this client.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine vorhandene Zone für diesen Client."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una zona existente para este cliente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez une zone existante pour ce client."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een bestaande zone voor deze client."
+          }
+        }
+      }
+    },
+    "Choose a supported sample rate.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine unterstützte Abtastrate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una frecuencia de muestreo compatible."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez une fréquence d’échantillonnage prise en charge."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een ondersteunde samplefrequentie."
+          }
+        }
+      }
+    },
+    "Choose 16-, 24- or 32-bit audio.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle Audio mit 16, 24 oder 32 Bit."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige audio de 16, 24 o 32 bits."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez un format audio de 16, 24 ou 32 bits."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies audio met 16, 24 of 32 bits."
+          }
+        }
+      }
+    },
+    "Choose different ports for HTTP and Snapcast.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle unterschiedliche Ports für HTTP und Snapcast."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige puertos distintos para HTTP y Snapcast."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez des ports différents pour HTTP et Snapcast."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies verschillende poorten voor HTTP en Snapcast."
+          }
+        }
+      }
+    },
+    "Check the streaming codec and its encryption settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe den Streaming-Codec und seine Verschlüsselungseinstellungen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba el códec de transmisión y sus ajustes de cifrado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez le codec de streaming et ses réglages de chiffrement."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer de streamingcodec en de bijbehorende versleutelingsinstellingen."
+          }
+        }
+      }
+    },
+    "Check the MQTT broker address.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Adresse des MQTT-Brokers."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba la dirección del bróker MQTT."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez l’adresse du broker MQTT."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer het adres van de MQTT-broker."
+          }
+        }
+      }
+    },
+    "Remove empty API keys or enter a value.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entferne leere API-Schlüssel oder gib einen Wert ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina las claves de API vacías o introduce un valor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimez les clés d’API vides ou saisissez une valeur."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwijder lege API-sleutels of voer een waarde in."
+          }
+        }
+      }
+    },
+    "Check the KNX gateway address and port.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe Adresse und Port des KNX-Gateways."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba la dirección y el puerto de la pasarela KNX."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez l’adresse et le port de la passerelle KNX."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer het adres en de poort van de KNX-gateway."
+          }
+        }
+      }
+    },
+    "Check the KNX individual address.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die individuelle KNX-Adresse."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba la dirección individual KNX."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez l’adresse individuelle KNX."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer het individuele KNX-adres."
+          }
+        }
+      }
+    },
+    "Use an IPv4 address or an interface with one IPv4 address.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende eine IPv4-Adresse oder eine Schnittstelle mit genau einer IPv4-Adresse."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa una dirección IPv4 o una interfaz con una única dirección IPv4."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez une adresse IPv4 ou une interface dotée d’une seule adresse IPv4."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik een IPv4-adres of een interface met één IPv4-adres."
+          }
+        }
+      }
+    },
+    "Choose either gateway settings in TOML or commissioning with ETS.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle entweder ein Gateway mit TOML-Konfiguration oder die Inbetriebnahme mit ETS."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige la configuración de la pasarela en TOML o la puesta en servicio con ETS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez soit une passerelle configurée dans TOML, soit une mise en service avec ETS."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies gatewayconfiguratie in TOML of inbedrijfstelling met ETS."
+          }
+        }
+      }
+    },
+    "Check the KNX group addresses in this section.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die KNX-Gruppenadressen in diesem Abschnitt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba las direcciones de grupo KNX de esta sección."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez les adresses de groupe KNX de cette section."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer de KNX-groepsadressen in dit gedeelte."
+          }
+        }
+      }
+    },
+    "Open the TOML file to fix this configuration error.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne die TOML-Datei, um diesen Konfigurationsfehler zu beheben."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre el archivo TOML para corregir este error de configuración."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrez le fichier TOML pour corriger cette erreur de configuration."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open het TOML-bestand om deze configuratiefout te verhelpen."
+          }
+        }
+      }
+    },
+    "Show Affected Setting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betroffene Einstellung anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar el ajuste afectado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le réglage concerné"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betrokken instelling tonen"
+          }
+        }
+      }
+    },
+    "Technical Details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technische Details"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalles técnicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails techniques"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technische details"
+          }
+        }
+      }
+    },
+    "Configuration ready": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfiguration geprüft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration prête"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuratie gereed"
+          }
+        }
+      }
+    },
+    "Choose a zone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zone auswählen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una zona"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir une zone"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een zone"
+          }
+        }
+      }
+    },
+    "Use a broker hostname, host:port, or mqtts://host:port for TLS.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende einen Broker-Hostnamen, host:port oder für TLS mqtts://host:port."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa el nombre del bróker, host:port o mqtts://host:port para TLS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez le nom d’hôte du broker, host:port ou mqtts://host:port pour TLS."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gebruik een brokerhostnaam, host:port of mqtts://host:port voor TLS."
+          }
+        }
+      }
+    },
+    "176.4 kHz": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "176,4 kHz"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "176,4 kHz"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "176,4 kHz"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "176,4 kHz"
+          }
+        }
+      }
+    },
+    "192 kHz": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "192 kHz"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "192 kHz"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "192 kHz"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "192 kHz"
+          }
+        }
+      }
+    },
+    "API key changes not applied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht übernommene API-Schlüsseländerungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambios en claves de API sin aplicar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifications des clés d’API non appliquées"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wijzigingen aan API-sleutels niet toegepast"
+          }
+        }
+      }
+    },
+    "The macOS Keychain could not be accessed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf den macOS-Schlüsselbund konnte nicht zugegriffen werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido acceder al llavero de macOS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’accéder au trousseau macOS."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De macOS-sleutelhanger is niet toegankelijk."
+          }
+        }
+      }
+    },
+    "The TOML file is not valid UTF-8.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die TOML-Datei ist nicht gültig UTF-8-kodiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo TOML no está codificado en UTF-8 válido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier TOML n’est pas encodé en UTF-8 valide."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het TOML-bestand is niet geldig UTF-8-gecodeerd."
+          }
+        }
+      }
+    },
+    "The configuration changed on disk. Reload it before applying this change.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Konfigurationsdatei wurde geändert. Lade sie neu, bevor du diese Änderung übernimmst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo de configuración ha cambiado. Vuelve a cargarlo antes de aplicar este cambio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier de configuration a changé. Rechargez-le avant d’appliquer cette modification."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het configuratiebestand is gewijzigd. Laad het opnieuw voordat je deze wijziging toepast."
+          }
+        }
+      }
+    },
+    "Only a regular TOML file can be replaced.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur eine reguläre TOML-Datei kann ersetzt werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se puede sustituir un archivo TOML normal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seul un fichier TOML ordinaire peut être remplacé."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alleen een gewoon TOML-bestand kan worden vervangen."
+          }
+        }
+      }
+    },
+    "API keys cannot contain commas or line breaks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel dürfen keine Kommas oder Zeilenumbrüche enthalten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las claves de API no pueden contener comas ni saltos de línea."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les clés d’API ne peuvent pas contenir de virgules ni de sauts de ligne."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-sleutels mogen geen komma’s of regeleinden bevatten."
+          }
+        }
+      }
+    },
+    "The API keys could not be fully saved or restored. Reload Settings and check the keys before restarting.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die API-Schlüssel konnten nicht vollständig gespeichert oder wiederhergestellt werden. Lade die Einstellungen neu und prüfe die Schlüssel vor dem Neustart."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se han podido guardar ni restaurar por completo las claves de API. Vuelve a cargar los ajustes y comprueba las claves antes de reiniciar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les clés d’API n’ont pas pu être entièrement enregistrées ni restaurées. Rechargez les réglages et vérifiez les clés avant de redémarrer."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De API-sleutels konden niet volledig worden opgeslagen of hersteld. Laad Instellingen opnieuw en controleer de sleutels voordat je opnieuw start."
+          }
+        }
+      }
+    },
+    "Replace the damaged TOML file?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschädigte TOML-Datei ersetzen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Sustituir el archivo TOML dañado?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer le fichier TOML endommagé ?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschadigd TOML-bestand vervangen?"
+          }
+        }
+      }
+    },
+    "Back Up and Replace": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern und ersetzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar copia y sustituir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sauvegarder et remplacer"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back-up maken en vervangen"
+          }
+        }
+      }
+    },
+    "The original file will be saved in a private backup folder. The new file starts with local-only settings and no zones. You’ll need to configure the server again before starting it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Original wird in einem privaten Sicherungsordner gespeichert. Die neue Datei erlaubt nur lokalen Zugriff und enthält keine Zonen. Richte den Server vor dem Start neu ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo original se guardará en una carpeta de copia de seguridad privada. El nuevo archivo solo permite el acceso local y no contiene zonas. Vuelve a configurar el servidor antes de iniciarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier d’origine sera enregistré dans un dossier de sauvegarde privé. Le nouveau fichier n’autorise que l’accès local et ne contient aucune zone. Reconfigurez le serveur avant de le démarrer."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het originele bestand wordt opgeslagen in een privémap voor back-ups. Het nieuwe bestand staat alleen lokale toegang toe en bevat geen zones. Stel de server opnieuw in voordat je hem start."
+          }
+        }
+      }
+    },
+    "Replace Damaged File…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschädigte Datei ersetzen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sustituir archivo dañado…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplacer le fichier endommagé…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschadigd bestand vervangen…"
+          }
+        }
+      }
+    },
+    "Reveal Original Backup in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherungskopie im Finder anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar la copia original en Finder"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher la sauvegarde d’origine dans le Finder"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originele back-up tonen in Finder"
+          }
+        }
+      }
+    },
+    "Apply API Key Changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel übernehmen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplicar cambios a las claves de API"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer les modifications des clés d’API"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wijzigingen aan API-sleutels toepassen"
+          }
+        }
+      }
+    },
+    "Reload API Keys": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel neu laden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a cargar las claves de API"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recharger les clés d’API"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-sleutels opnieuw laden"
+          }
+        }
+      }
+    },
+    "Applying these keys removes the old API key values from the TOML file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Übernehmen werden alte API-Schlüssel aus der TOML-Datei entfernt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al aplicar estas claves se eliminan las antiguas del archivo TOML."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’application de ces clés supprime les anciennes clés du fichier TOML."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als je deze sleutels toepast, worden de oude API-sleutels uit het TOML-bestand verwijderd."
+          }
+        }
+      }
+    },
+    "Remove all API keys?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle API-Schlüssel entfernen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar todas las claves de API?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer toutes les clés d’API ?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle API-sleutels verwijderen?"
+          }
+        }
+      }
+    },
+    "Remove API Keys": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar claves de API"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer les clés d’API"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-sleutels verwijderen"
+          }
+        }
+      }
+    },
+    "The server will no longer require a bearer token after restart. Legacy API keys in the TOML file will be removed too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach dem Neustart verlangt der Server keinen Bearer-Token mehr. Alte API-Schlüssel werden auch aus der TOML-Datei entfernt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras reiniciar, el servidor ya no exigirá un token de portador. También se eliminarán las antiguas claves de API del archivo TOML."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après le redémarrage, le serveur n’exigera plus de jeton Bearer. Les anciennes clés d’API du fichier TOML seront également supprimées."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na het opnieuw starten vereist de server geen bearer-token meer. Oude API-sleutels worden ook uit het TOML-bestand verwijderd."
+          }
+        }
+      }
+    },
+    "After commissioning, ETS supplies the application settings, including zones, clients and sources.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach der Inbetriebnahme liefert ETS die Anwendungseinstellungen, darunter Zonen, Clients und Quellen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras la puesta en servicio, ETS proporciona los ajustes de la aplicación, incluidas las zonas, los clientes y las fuentes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après la mise en service, ETS fournit les réglages de l’application, notamment les zones, les clients et les sources."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na de inbedrijfstelling levert ETS de toepassingsinstellingen, waaronder zones, clients en bronnen."
+          }
+        }
+      }
+    },
+    "Unexpected TOML structure for %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unerwartete TOML-Struktur für %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estructura TOML inesperada para %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Structure TOML inattendue pour %@."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Onverwachte TOML-structuur voor %@."
+          }
+        }
+      }
+    },
+    "Server setup required": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server muss eingerichtet werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se requiere configurar el servidor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration du serveur requise"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server moet worden ingesteld"
+          }
+        }
+      }
+    },
+    "Invalid server configuration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungültige Serverkonfiguration"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración del servidor no válida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration du serveur invalide"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ongeldige serverconfiguratie"
+          }
+        }
+      }
+    },
+    "Cannot check server configuration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverkonfiguration kann nicht geprüft werden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede comprobar la configuración del servidor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de vérifier la configuration du serveur"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverconfiguratie kan niet worden gecontroleerd"
+          }
+        }
+      }
+    },
+    "Configuration changed during the check": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Konfiguration wurde während der Prüfung geändert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La configuración cambió durante la comprobación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La configuration a changé pendant la vérification"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De configuratie is tijdens de controle gewijzigd"
+          }
+        }
+      }
+    },
+    "Add at least one zone in Settings before starting the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lege in den Einstellungen mindestens eine Zone an, bevor du den Server startest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade al menos una zona en Ajustes antes de iniciar el servidor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutez au moins une zone dans les réglages avant de démarrer le serveur."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg in Instellingen minstens één zone toe voordat je de server start."
+          }
+        }
+      }
+    },
+    "Check the current file and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die aktuelle Datei und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba el archivo actual e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez le fichier actuel et réessayez."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer het huidige bestand en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "The server binary is missing from this app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Serverdatei fehlt in dieser App."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falta el ejecutable del servidor en esta app."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’exécutable du serveur manque dans cette app."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het uitvoerbare serverbestand ontbreekt in deze app."
+          }
+        }
+      }
+    },
+    "Configuration validation timed out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Prüfung der Konfiguration hat zu lange gedauert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agotó el tiempo de comprobación de la configuración."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vérification de la configuration a expiré."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De controle van de configuratie duurde te lang."
+          }
+        }
+      }
+    },
+    "The configuration checker stopped unexpectedly.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Konfigurationsprüfung wurde unerwartet beendet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La comprobación de la configuración se detuvo de forma inesperada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vérification de la configuration s’est arrêtée de façon inattendue."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De configuratiecontrole is onverwacht gestopt."
+          }
+        }
+      }
+    },
+    "The bundled server does not support this configuration check.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der mitgelieferte Server unterstützt diese Konfigurationsprüfung nicht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor incluido no admite esta comprobación de la configuración."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur fourni ne prend pas en charge cette vérification de la configuration."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De meegeleverde server ondersteunt deze configuratiecontrole niet."
+          }
+        }
+      }
+    },
+    "Check the TOML file and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die TOML-Datei und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba el archivo TOML e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifiez le fichier TOML et réessayez."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controleer het TOML-bestand en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Checking configuration…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfiguration wird geprüft …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando la configuración…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérification de la configuration…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuratie controleren…"
+          }
+        }
+      }
+    },
+    "Open Configuration Settings…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfigurationseinstellungen öffnen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir los ajustes de configuración…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages de configuration…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuratie-instellingen openen…"
+          }
+        }
+      }
+    },
+    "Go to Zones": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu den Zonen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a Zonas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accéder aux zones"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naar Zones"
+          }
+        }
+      }
+    },
+    "Open TOML File…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOML-Datei öffnen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir archivo TOML…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le fichier TOML…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOML-bestand openen…"
+          }
+        }
+      }
+    },
+    "Check Configuration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfiguration prüfen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobar configuración"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifier la configuration"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuratie controleren"
+          }
+        }
+      }
+    },
+    "Advanced options not shown here can be edited in the TOML file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Optionen lassen sich direkt in der TOML-Datei bearbeiten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes editar las opciones avanzadas que no se muestran aquí en el archivo TOML."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les options avancées non affichées ici sont modifiables dans le fichier TOML."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geavanceerde opties die hier niet staan, kun je in het TOML-bestand bewerken."
+          }
+        }
+      }
+    },
+    "Remove incompatible KNX settings?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inkompatible KNX-Einstellungen entfernen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar los ajustes KNX incompatibles?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer les réglages KNX incompatibles ?"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incompatibele KNX-instellingen verwijderen?"
+          }
+        }
+      }
+    },
+    "Remove TOML group addresses": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOML-Gruppenadressen entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar las direcciones de grupo del TOML"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer les adresses de groupe du TOML"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TOML-groepsadressen verwijderen"
+          }
+        }
+      }
+    },
+    "This removes the gateway URL and TOML group addresses from the server, zones and clients. Program the addresses in ETS instead. ETS persistence stays enabled.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dadurch werden die Gateway-URL und die TOML-Gruppenadressen des Servers, der Zonen und der Clients entfernt. Programmiere die Adressen stattdessen in ETS. Die ETS-Konfiguration wird dauerhaft gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto elimina la URL de la pasarela y las direcciones de grupo del TOML del servidor, las zonas y los clientes. Programa las direcciones en ETS. La persistencia de ETS seguirá activada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’URL de la passerelle et les adresses de groupe TOML du serveur, des zones et des clients seront supprimées. Programmez les adresses dans ETS. La persistance ETS reste activée."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiermee verwijder je de gateway-URL en TOML-groepsadressen van de server, zones en clients. Programmeer de adressen in ETS. ETS-instellingen blijven bewaard."
+          }
+        }
+      }
+    },
+    "KNX network interface": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-Netzwerkschnittstelle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interfaz de red KNX"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interface réseau KNX"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-netwerkinterface"
+          }
+        }
+      }
+    },
+    "Start in KNX programming mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im KNX-Programmiermodus starten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar en modo de programación KNX"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer en mode programmation KNX"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starten in KNX-programmeermodus"
+          }
+        }
+      }
+    },
+    "Remove incompatible KNX settings…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inkompatible KNX-Einstellungen entfernen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar los ajustes KNX incompatibles…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer les réglages KNX incompatibles…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incompatibele KNX-instellingen verwijderen…"
+          }
+        }
+      }
+    },
+    "KNX heartbeat (minutes)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-Lebenszeichen (Minuten)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Señal de actividad KNX (minutos)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal de présence KNX (minutes)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KNX-levenssignaal (minuten)"
+          }
+        }
+      }
+    },
+    "Set system clock from KNX": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemzeit über KNX stellen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustar el reloj del sistema desde KNX"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Régler l’horloge système via KNX"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systeemklok instellen via KNX"
+          }
+        }
+      }
+    },
+    "ETS programs the group addresses. ETS persistence is required.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppenadressen werden in ETS programmiert. Die ETS-Konfiguration muss dauerhaft gespeichert werden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ETS programa las direcciones de grupo. La persistencia de ETS es obligatoria."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ETS programme les adresses de groupe. La persistance ETS est obligatoire."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ETS programmeert de groepsadressen. ETS-instellingen moeten bewaard blijven."
+          }
+        }
+      }
+    },
+    "Configure group addresses here and in the Zones and Clients tabs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konfiguriere Gruppenadressen hier sowie in den Tabs „Zonen“ und „Clients“."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura las direcciones de grupo aquí y en las pestañas Zonas y Clientes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurez les adresses de groupe ici et dans les onglets Zones et Clients."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stel groepsadressen hier en op de tabbladen Zones en Clients in."
+          }
+        }
+      }
+    },
+    "No keys in Settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Schlüssel in den Einstellungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay claves en Ajustes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune clé dans les réglages"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen sleutels in Instellingen"
+          }
+        }
+      }
+    },
     "%@ (unknown)": {
       "localizations": {
         "de": {

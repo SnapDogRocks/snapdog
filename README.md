@@ -272,6 +272,12 @@ tarballs, Debian packages and container images; they do not rebuild from source.
 
 Download `SnapDog-Server-*.dmg` from [Releases](https://github.com/SnapDogRocks/snapdog/releases/latest). The menu bar app embeds the server binary, manages start/stop, and includes Sparkle auto-update.
 
+On first launch, choose **Set Up Server…**. The assistant offers standard setup, a KNX gateway, or an ETS device. It reviews and checks the configuration before writing it and does not start the server automatically. The web interface starts out local to this Mac. Standard and gateway setup only expose the unauthenticated Snapcast stream to the network if you opt in to network speakers. A commissioned ETS device loads its audio settings from ETS. If an existing TOML file only lacks a zone, the assistant adds the zone without changing other settings. The app will not launch the server when the file is missing or invalid. **Show Affected Setting** takes you to the relevant field or section for known errors; other errors can be fixed in the TOML file. An invalid edit does not stop a server that is already running.
+
+The assistant shows the automatic save location, `~/Library/Application Support/SnapDog/snapdog.toml`, before writing. After saving, it offers **Show in Finder**, **Start Server** (or **Restart to apply** if already running), and **Done**. No separate folder selection or automatic start is needed. Normal server settings save automatically; changes only take effect on a running server after restart. Settings edits a subset of the [configuration options](snapdog.example.toml); use **Open TOML File…** for advanced options. Gateway mode uses TOML KNX group addresses. In ETS device mode, ETS owns the group addresses, and a commissioned device loads its application settings from ETS. The app does not remove existing TOML group addresses unless you confirm that change.
+
+If the TOML cannot be parsed, **Replace Damaged File…** asks before replacing it and saves a private byte-for-byte backup beside the file. The replacement listens locally and has no zones until you configure one. In **Integration → API Keys**, **Apply API Key Changes** stores keys in the macOS Keychain and removes the old `[http].api_keys` entry. Removing the last key asks for confirmation because requests will no longer require a bearer token after restart.
+
 ### From Source
 
 Requires Rust 1.94 or newer. Use the committed lockfile; see
@@ -573,7 +579,8 @@ AirPlay library and still goes out on every interface (Linux) or through Bonjour
 
 In the table, `(via eth0)` after a row says that the address came from the entry `eth0`. The API serves it as `via`.
 `snapdog --check-config` prints the interfaces of the machine with their addresses, then the listeners, so the
-output answers what to write.
+output answers what to write. Add `--check-local-binds` when the file is for the current host and an
+unassigned local address should fail the check instead of issuing a warning. Neither form starts services.
 
 Port 1704 has no authentication, in SnapDog as in Snapcast. To limit it:
 

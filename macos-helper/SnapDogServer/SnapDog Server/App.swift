@@ -12,7 +12,16 @@ struct SnapDogServerApp: App {
     var body: some Scene {
         MenuBarExtra("SnapDog", image: "MenuBarIcon") {
             Section {
-                Text(serverManager.isRunning ? "● Running" : "○ Stopped")
+                if serverManager.isCheckingConfiguration {
+                    Text("Checking configuration…")
+                } else {
+                    Text(serverManager.isRunning ? "● Running" : "○ Stopped")
+                }
+                if let issue = serverManager.configurationIssue {
+                    Text(issue.title)
+                        .foregroundStyle(.red)
+                    Button("Open Configuration Settings…", action: showSettings)
+                }
                 if let error = serverManager.lastError {
                     Text(error)
                         .foregroundStyle(.red)
@@ -28,18 +37,19 @@ struct SnapDogServerApp: App {
                     Button("Open WebUI") {
                         serverManager.openWebUI()
                     }
+                } else if serverManager.configurationIssue?.needsSetup == true {
+                    Button("Set Up Server…", action: showSettings)
+                        .disabled(serverManager.isCheckingConfiguration)
                 } else {
                     Button("Start Server") {
-                        serverManager.start()
+                        serverManager.start(onBlocked: showSettings)
                     }
+                    .disabled(serverManager.isCheckingConfiguration)
                 }
             }
 
             Section {
-                Button("Settings…") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openSettings()
-                }
+                Button("Settings…", action: showSettings)
                 .keyboardShortcut(",")
                 Button("Check for Updates…") {
                     NSApp.activate(ignoringOtherApps: true)
@@ -79,6 +89,11 @@ struct SnapDogServerApp: App {
         }
         .windowResizability(.contentSize)
     }
+
+    private func showSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
+    }
 }
 
 // MARK: - App lifecycle
@@ -100,12 +115,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Start the server on launch if the user opted in.
         if UserDefaults.standard.bool(forKey: "startServerOnLaunch") {
             ServerManager.shared.start()
+        } else {
+            ServerManager.shared.checkConfiguration()
         }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let manager = ServerManager.shared
-        guard manager.isRunning else { return .terminateNow }
+        guard manager.isRunning else {
+            manager.stop()
+            return .terminateNow
+        }
         // Stop the server and wait for it to actually exit before we quit.
         manager.shutdownForQuit {
             NSApp.reply(toApplicationShouldTerminate: true)
