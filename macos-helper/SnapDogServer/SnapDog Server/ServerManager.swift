@@ -19,6 +19,10 @@ enum Secrets {
     private static let service = "com.metaneutrons.snapdog.helper"
 
     static func get(_ account: String) -> String? {
+        try? read(account)
+    }
+
+    static func read(_ account: String) throws -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -27,35 +31,52 @@ enum Secrets {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        try requireSuccess(status)
+        guard let data = item as? Data, let value = String(data: data, encoding: .utf8) else {
+            throw KeychainFailure(status: errSecDecode)
+        }
         return value
     }
 
     static func set(_ value: String, _ account: String) {
-        guard !value.isEmpty else { delete(account); return }
+        try? write(value.isEmpty ? nil : value, account)
+    }
+
+    /// An empty value is an explicit override. Nil removes the item.
+    static func write(_ value: String?, _ account: String) throws {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
+        guard let value else {
+            let status = SecItemDelete(base as CFDictionary)
+            if status != errSecItemNotFound { try requireSuccess(status) }
+            return
+        }
         let data = Data(value.utf8)
-        if SecItemCopyMatching(base as CFDictionary, nil) == errSecSuccess {
-            SecItemUpdate(base as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        } else {
+        let status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        if status == errSecItemNotFound {
             var add = base
             add[kSecValueData as String] = data
-            SecItemAdd(add as CFDictionary, nil)
+            try requireSuccess(SecItemAdd(add as CFDictionary, nil))
+        } else {
+            try requireSuccess(status)
         }
     }
 
-    static func delete(_ account: String) {
-        SecItemDelete([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ] as CFDictionary)
+    private static func requireSuccess(_ status: OSStatus) throws {
+        if status != errSecSuccess { throw KeychainFailure(status: status) }
+    }
+
+    private struct KeychainFailure: LocalizedError {
+        let status: OSStatus
+        var errorDescription: String? {
+            (SecCopyErrorMessageString(status, nil) as String?)
+                ?? String(localized: "The macOS Keychain could not be accessed.")
+        }
     }
 }
 
@@ -66,7 +87,20 @@ final class ServerManager {
     /// (which needs it for start-on-launch and clean-quit coordination).
     static let shared = ServerManager()
 
+    private let configOverride: URL?
+    private let binaryOverride: URL?
+    private let environmentOverride: [String: String]?
+
+    init(config: URL? = nil, binary: URL? = nil, environment: [String: String]? = nil) {
+        configOverride = config
+        binaryOverride = binary
+        environmentOverride = environment
+    }
+
     private(set) var isRunning = false
+    private(set) var isCheckingConfiguration = false
+    private(set) var configurationIsReady = false
+    private(set) var configurationIssue: ConfigurationIssue?
     private(set) var logs: [String] = []
     var lastError: String?
     /// Set when the config is saved while the server is running: the on-disk change
@@ -75,7 +109,10 @@ final class ServerManager {
 
     private var process: Process?
     private var intentionalStop = false
-    private var pendingRestart = false
+    private var pendingRestart: ConfigurationCheck.Checked?
+    private var checkTask: Task<Void, Never>?
+    private var retryTask: Task<Void, Never>?
+    private var launchRequested = false
     private var crashCount = 0
     private var lastCrash: Date?
     private let logger = Logger(subsystem: "com.metaneutrons.snapdog.helper", category: "server")
@@ -86,34 +123,116 @@ final class ServerManager {
     private static let maxCrashRestarts = 5
 
     var configPath: URL {
+        if let configOverride { return configOverride }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let dir = appSupport.appendingPathComponent("SnapDog", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("snapdog.toml")
+        return appSupport.appendingPathComponent("SnapDog", isDirectory: true)
+            .appendingPathComponent("snapdog.toml")
     }
 
-    private var binaryPath: URL? {
-        Bundle.main.bundleURL
+    private var binaryPath: URL {
+        binaryOverride ?? Bundle.main.bundleURL
             .appendingPathComponent("Contents/Helpers/snapdog")
     }
 
-    func start() {
+    func start(onBlocked: (@MainActor () -> Void)? = nil) {
         guard !isRunning else { return }
-        lastError = nil
-        intentionalStop = false
-        ensureConfigExists()
-        guard let binary = binaryPath,
-              FileManager.default.isExecutableFile(atPath: binary.path) else {
-            appendLog("[ERROR] snapdog binary not found in app bundle")
-            lastError = "snapdog binary not found in app bundle."
-            return
+        checkThenStart(onBlocked: onBlocked)
+    }
+
+    func restart() {
+        // Keep the current server running until its replacement has passed validation.
+        checkThenStart()
+    }
+
+    /// Also used by the Settings status after saving. Never starts or stops services.
+    func checkConfiguration() {
+        checkThenStart(launch: false)
+    }
+
+    struct SetupBlocked: LocalizedError {
+        let issue: ConfigurationIssue
+        var errorDescription: String? { issue.detail }
+    }
+
+    @discardableResult
+    func saveSetup(_ draft: ConfigurationSetupDraft, from baseline: ConfigurationSetup.Baseline) async throws -> URL {
+        let candidate = try ConfigurationSetup.prepare(draft, from: baseline)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let staged = try ConfigurationSetup.stage(candidate, in: scratch)
+        let result = await ConfigurationCheck.run(binary: binaryPath, config: staged,
+                                                  environment: try serverEnvironment())
+        try Task.checkCancellation()
+        switch result {
+        case .blocked(let issue): throw SetupBlocked(issue: issue)
+        case .valid(let checked):
+            try ConfigurationSetup.commit(candidate, validated: checked.contents)
+            configurationDidChange()
+            return baseline.destination
         }
+    }
 
-        let proc = Process()
-        proc.executableURL = binary
-        proc.arguments = ["--config", configPath.path, "--log-level", "info"]
+    func configurationDidChange() {
+        // A checked launch also captures the Keychain. Invalidate it even when an
+        // API-key edit did not change the bytes of the TOML file.
+        cancelPendingOperations()
+        if isRunning { configDirty = true }
+        checkConfiguration()
+    }
 
-        // Inject Keychain-stored secrets as env vars (the server applies them over the TOML).
+    private func checkThenStart(launch: Bool = true, onBlocked: (@MainActor () -> Void)? = nil) {
+        guard !launchRequested, pendingRestart == nil else { return }
+        checkTask?.cancel()
+        if launch {
+            retryTask?.cancel()
+            retryTask = nil
+        }
+        isCheckingConfiguration = true
+        configurationIsReady = false
+        launchRequested = launch
+        if launch { lastError = nil }
+        checkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result: ConfigurationCheck.Result
+            do {
+                let environment = try self.serverEnvironment()
+                result = await ConfigurationCheck.run(
+                    binary: self.binaryPath, config: self.configPath, environment: environment)
+            } catch {
+                result = .blocked(.unavailable(error.localizedDescription))
+            }
+            guard !Task.isCancelled else { return }
+            self.checkTask = nil
+            self.isCheckingConfiguration = false
+            self.launchRequested = false
+            switch result {
+            case .blocked(let issue):
+                self.configurationIssue = issue
+                if launch {
+                    self.retryTask?.cancel()
+                    self.retryTask = nil
+                    self.appendLog("[SERVER] Start blocked by configuration check.")
+                    onBlocked?()
+                }
+            case .valid(let checked):
+                self.configurationIssue = nil
+                self.configurationIsReady = true
+                guard launch else { return }
+                if let proc = self.process, proc.isRunning {
+                    self.pendingRestart = checked
+                    self.requestStop(proc)
+                } else {
+                    self.launch(checked)
+                }
+            }
+        }
+    }
+
+    private func serverEnvironment() throws -> [String: String] {
+        if let environmentOverride { return environmentOverride }
+        // Use the exact same overrides for the validation and the subsequent launch.
         var env = ProcessInfo.processInfo.environment
         if let v = Secrets.get(Secrets.subsonicPassword), !v.isEmpty {
             env["SNAPDOG_SUBSONIC_PASSWORD"] = v
@@ -124,10 +243,24 @@ final class ServerManager {
         if let v = Secrets.get(Secrets.encryptionPsk), !v.isEmpty {
             env["SNAPDOG_SNAPCAST_ENCRYPTION_PSK"] = v
         }
-        if let v = Secrets.get(Secrets.apiKeys), !v.isEmpty {
+        // Keychain unavailability is not permission to fall back to stale or absent credentials.
+        if let v = try Secrets.read(Secrets.apiKeys) {
             env["SNAPDOG_HTTP_API_KEYS"] = v
         }
-        proc.environment = env
+        return env
+    }
+
+    private func launch(_ checked: ConfigurationCheck.Checked) {
+        guard checked.stillMatches() else {
+            configurationIssue = .changed
+            configurationIsReady = false
+            return
+        }
+        let proc = Process()
+        proc.executableURL = checked.binary
+        proc.arguments = ["--config", checked.config.path, "--log-level", "info"]
+        proc.environment = checked.environment
+        intentionalStop = false
 
         let pipe = Pipe()
         proc.standardOutput = pipe
@@ -143,7 +276,8 @@ final class ServerManager {
 
         proc.terminationHandler = { [weak self] proc in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                pipe.fileHandleForReading.readabilityHandler = nil
+                guard let self, self.process === proc else { return }
                 self.isRunning = false
                 self.process = nil
                 let code = proc.terminationStatus
@@ -157,9 +291,9 @@ final class ServerManager {
                 }
                 // A restart() requested a clean stop-then-start: relaunch now that the
                 // previous process has actually terminated.
-                if self.pendingRestart {
-                    self.pendingRestart = false
-                    self.start()
+                if let restart = self.pendingRestart {
+                    self.pendingRestart = nil
+                    self.launch(restart)
                 }
             }
         }
@@ -175,23 +309,27 @@ final class ServerManager {
             appendLog("[ERROR] Failed to start: \(error.localizedDescription)")
             lastError = "Failed to start server: \(error.localizedDescription)"
             logger.error("Failed to start server: \(error.localizedDescription)")
-            scheduleRestart()
+            pipe.fileHandleForReading.readabilityHandler = nil
         }
-    }
-
-    /// Restart the server so a config change takes effect: stop, wait for the process to
-    /// terminate, then start again. If it is not running, just start.
-    func restart() {
-        guard isRunning, let proc = process, proc.isRunning else {
-            start()
-            return
-        }
-        pendingRestart = true
-        stop()
     }
 
     func stop() {
+        cancelPendingOperations()
         guard let proc = process, proc.isRunning else { return }
+        requestStop(proc)
+    }
+
+    private func cancelPendingOperations() {
+        checkTask?.cancel()
+        checkTask = nil
+        retryTask?.cancel()
+        retryTask = nil
+        isCheckingConfiguration = false
+        launchRequested = false
+        pendingRestart = nil
+    }
+
+    private func requestStop(_ proc: Process) {
         intentionalStop = true
         proc.interrupt() // SIGINT — graceful shutdown
         appendLog("[SERVER] Stopping...")
@@ -202,6 +340,7 @@ final class ServerManager {
     /// actually exit, escalating to SIGTERM if it doesn't. Calls `completion` on the main
     /// actor once the process is gone, so the app can terminate without orphaning the server.
     func shutdownForQuit(timeout: TimeInterval = 5, completion: @escaping @MainActor () -> Void) {
+        cancelPendingOperations()
         guard let proc = process, proc.isRunning else { completion(); return }
         intentionalStop = true
         proc.interrupt()
@@ -224,64 +363,39 @@ final class ServerManager {
     }
 
     func openConfigInEditor() {
-        ensureConfigExists()
-        NSWorkspace.shared.open(configPath)
+        if FileManager.default.fileExists(atPath: configPath.path) {
+            NSWorkspace.shared.open(configPath)
+        }
     }
 
-    func ensureConfigExists() {
-        guard !FileManager.default.fileExists(atPath: configPath.path) else { return }
-        let defaultConfig = """
-        [http]
-        port = 5555
-        bind = "127.0.0.1"
-        base_url = "http://localhost:5555"
-
-        [audio]
-        sample_rate = 48000
-        bit_depth = 16
-        source_conflict = "last_wins"
-        zone_switch_fade_ms = 300
-        source_switch_fade_ms = 300
-
-        [snapcast]
-        streaming_port = 1704
-        codec = "flac"
-        group_volume_mode = "relative"
-        unknown_clients = "accept"
-        """
-        try? defaultConfig.write(to: configPath, atomically: true, encoding: .utf8)
+    func showConfigurationInFinder(_ url: URL? = nil) {
+        let file = url ?? configPath
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([file])
     }
 
     private func configuredWebUIURL() -> URL {
-        ensureConfigExists()
         guard let content = try? String(contentsOf: configPath, encoding: .utf8),
               let table = try? TOMLTable(string: content),
-              let http = table["http"] as? TOMLTable else {
+              let http = table["http"]?.table else {
             return URL(string: "http://localhost:5555")!
         }
 
-        if let baseURL = http["base_url"] as? String,
+        if let baseURL = http["base_url"]?.string,
            let url = URL(string: baseURL),
            let scheme = url.scheme,
            ["http", "https"].contains(scheme) {
             return url
         }
 
-        let port = tomlInt(http["port"]) ?? 5555
-        return URL(string: "http://localhost:\(port)")!
-    }
-
-    private func tomlInt(_ value: Any?) -> Int? {
-        switch value {
-        case let int as Int:
-            return int
-        case let int64 as Int64:
-            return Int(int64)
-        case let number as NSNumber:
-            return number.intValue
-        default:
-            return nil
-        }
+        let port = ProcessInfo.processInfo.environment["SNAPDOG_HTTP_PORT"].flatMap(UInt16.init)
+            .map(Int.init) ?? http["port"]?.int ?? 5555
+        let scheme = http["tls_cert"]?.string != nil && http["tls_key"]?.string != nil ? "https" : "http"
+        var url = URLComponents()
+        url.scheme = scheme
+        url.host = "localhost"
+        url.port = (1...65535).contains(port) ? port : 5555
+        return url.url!
     }
 
     private func scheduleRestart() {
@@ -302,9 +416,11 @@ final class ServerManager {
         appendLog("[SERVER] Restarting in \(Int(delay))s (attempt \(crashCount)/\(Self.maxCrashRestarts))...")
         logger.info("Auto-restart in \(delay)s (attempt \(self.crashCount))")
 
-        Task { @MainActor [weak self] in
+        retryTask?.cancel()
+        retryTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            guard let self, !self.isRunning, !self.intentionalStop else { return }
+            guard !Task.isCancelled, let self, !self.isRunning, !self.intentionalStop else { return }
+            self.retryTask = nil
             self.start()
         }
     }

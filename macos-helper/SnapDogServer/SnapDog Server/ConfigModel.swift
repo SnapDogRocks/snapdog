@@ -23,6 +23,7 @@ final class ConfigModel {
     var zoneSwitchFadeMs = 300
     var sourceSwitchFadeMs = 300
     var streamingPort = 1704
+    var streamingBind = ""
     var unknownClients = "accept"
     var groupVolumeMode = "compressed"
     var defaultZone = ""
@@ -60,15 +61,32 @@ final class ConfigModel {
         }
     }
 
-    /// Global `[knx]` settings only. Per-zone/client group-address matrices
-    /// (`[[zone]].knx` / `[[client]].knx`) are not managed here — see RFC MAC-0006 MAC-T32.
+    /// Global `[knx]` settings. ETS owns the group addresses in device mode.
     struct KnxSection: Equatable {
         var enabled = false
         var role = "client"
         var url = ""
         var individualAddress = ""
+        var bind = ""
+        var startProgrammingMode = false
         var persistEts = true
         var restartAfterEts = true
+        var heartbeatMinutes = 5
+        var syncSystemClock = false
+        var addresses: [String: String] = [:]
+    }
+
+    var hasIncompatibleKnxDeviceSettings: Bool {
+        !knx.url.isEmpty || !knx.persistEts || !knx.addresses.isEmpty
+            || zones.contains { !$0.knx.isEmpty } || clients.contains { !$0.knx.isEmpty }
+    }
+
+    func removeIncompatibleKnxDeviceSettings() {
+        knx.url = ""
+        knx.persistEts = true
+        knx.addresses.removeAll()
+        for i in zones.indices { zones[i].knx.removeAll() }
+        for i in clients.indices { clients[i].knx.removeAll() }
     }
 
     struct ApiKeyEntry: Identifiable, Equatable {
@@ -112,7 +130,10 @@ final class ConfigModel {
         var knx: [String: String] = [:]
     }
 
-    /// KNX group-address field keys (match the server's `RawZoneKnxConfig` / `RawClientKnxConfig`).
+    /// KNX group-address field keys (match the server's address structs).
+    static let globalKnxFields = [
+        "server_online", "all_stop", "all_mute", "all_mute_status", "system_fault", "knx_time",
+    ]
     static let zoneKnxFields = [
         "play", "pause", "stop", "track_next", "track_previous", "control_status",
         "volume", "volume_status", "volume_dim", "mute", "mute_status", "mute_toggle",
@@ -123,8 +144,7 @@ final class ConfigModel {
         "track_step_updown", "track_number", "track_number_status",
         "track_position", "track_seek", "track_seek_updown",
         "shuffle", "shuffle_status", "shuffle_toggle", "repeat", "repeat_status", "repeat_toggle",
-        "presence", "presence_enable", "presence_enable_status", "presence_timeout",
-        "presence_timeout_status", "presence_timer_status", "presence_source_override",
+        "presence", "presence_enable", "presence_enable_status", "presence_timer_status",
     ]
     static let clientKnxFields = [
         "volume", "volume_status", "volume_dim", "mute", "mute_status", "mute_toggle",
