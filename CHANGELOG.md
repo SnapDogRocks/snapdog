@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.38.1](https://github.com/SnapDogRocks/snapdog/compare/v0.38.0...v0.38.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** update serde and serde_json past the advisories and yanked releases ([#646](https://github.com/SnapDogRocks/snapdog/issues/646)) ([517a1fb](https://github.com/SnapDogRocks/snapdog/commit/517a1fb39d15ab08678170d28b9022ebc00d6197))
+* **macos:** guide and validate server configuration ([#667](https://github.com/SnapDogRocks/snapdog/issues/667)) ([6176102](https://github.com/SnapDogRocks/snapdog/commit/61761021995f7233596da4ab352f9f64e7ca3e64))
+
 ## [0.38.0](https://github.com/SnapDogRocks/snapdog/compare/v0.37.2...v0.38.0) (2026-12-06)
 
 
