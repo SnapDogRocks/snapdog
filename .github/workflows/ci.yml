@@ -520,7 +520,7 @@ jobs:
           done
 
   # Single required status check. Passes iff every job above succeeded or was
-  # skipped (path-filtered), fails if any failed or was cancelled. Branch
+  # skipped (path-filtered); all other outcomes fail closed. Branch
   # protection requires only "CI Success", so conditional jobs never wedge a PR.
   ci-success:
     name: CI Success
@@ -543,10 +543,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Summarize job results
-        run: echo "results = ${{ join(needs.*.result, ', ') }}"
-      - name: Fail if any required job failed or was cancelled
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      - name: Require only successful or intentionally skipped jobs
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
-          echo "::error::One or more CI jobs did not pass (see results above)."
-          exit 1
+          set -euo pipefail
+          jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<< "$NEEDS_JSON"
+          # A job that times out waiting for a GitHub-hosted runner can report
+          # "abandoned" here, even though its check is displayed as cancelled.
+          if ! jq -e 'length > 0 and all(.[]; .result == "success" or .result == "skipped")' \
+            <<< "$NEEDS_JSON" >/dev/null; then
+            echo "::error::One or more CI jobs did not pass (see results above)."
+            exit 1
+          fi
