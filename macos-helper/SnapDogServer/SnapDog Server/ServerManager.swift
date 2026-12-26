@@ -204,28 +204,33 @@ final class ServerManager {
                 result = .blocked(.unavailable(error.localizedDescription))
             }
             guard !Task.isCancelled else { return }
-            self.checkTask = nil
-            self.isCheckingConfiguration = false
-            self.launchRequested = false
-            switch result {
-            case .blocked(let issue):
-                self.configurationIssue = issue
-                if launch {
-                    self.retryTask?.cancel()
-                    self.retryTask = nil
-                    self.appendLog("[SERVER] Start blocked by configuration check.")
-                    onBlocked?()
-                }
-            case .valid(let checked):
-                self.configurationIssue = nil
-                self.configurationIsReady = true
-                guard launch else { return }
-                if let proc = self.process, proc.isRunning {
-                    self.pendingRestart = checked
-                    self.requestStop(proc)
-                } else {
-                    self.launch(checked)
-                }
+            self.finishConfigurationCheck(result, launch: launch, onBlocked: onBlocked)
+        }
+    }
+
+    private func finishConfigurationCheck(_ result: ConfigurationCheck.Result, launch shouldLaunch: Bool,
+                                          onBlocked: (@MainActor () -> Void)?) {
+        checkTask = nil
+        isCheckingConfiguration = false
+        launchRequested = false
+        switch result {
+        case .blocked(let issue):
+            configurationIssue = issue
+            if shouldLaunch {
+                retryTask?.cancel()
+                retryTask = nil
+                appendLog("[SERVER] Start blocked by configuration check.")
+                onBlocked?()
+            }
+        case .valid(let checked):
+            configurationIssue = nil
+            configurationIsReady = true
+            guard shouldLaunch else { return }
+            if let proc = process, proc.isRunning {
+                pendingRestart = checked
+                requestStop(proc)
+            } else {
+                launch(checked)
             }
         }
     }
@@ -277,24 +282,7 @@ final class ServerManager {
         proc.terminationHandler = { [weak self] proc in
             Task { @MainActor [weak self] in
                 pipe.fileHandleForReading.readabilityHandler = nil
-                guard let self, self.process === proc else { return }
-                self.isRunning = false
-                self.process = nil
-                let code = proc.terminationStatus
-                if code == 0 || self.intentionalStop {
-                    self.appendLog("[SERVER] Stopped")
-                    self.crashCount = 0
-                } else {
-                    self.appendLog("[SERVER] Crashed (exit code \(code))")
-                    self.lastError = "Server exited with code \(code). Check logs for details."
-                    self.scheduleRestart()
-                }
-                // A restart() requested a clean stop-then-start: relaunch now that the
-                // previous process has actually terminated.
-                if let restart = self.pendingRestart {
-                    self.pendingRestart = nil
-                    self.launch(restart)
-                }
+                self?.serverDidTerminate(proc)
             }
         }
 
@@ -310,6 +298,27 @@ final class ServerManager {
             lastError = "Failed to start server: \(error.localizedDescription)"
             logger.error("Failed to start server: \(error.localizedDescription)")
             pipe.fileHandleForReading.readabilityHandler = nil
+        }
+    }
+
+    private func serverDidTerminate(_ proc: Process) {
+        guard process === proc else { return }
+        isRunning = false
+        process = nil
+        let code = proc.terminationStatus
+        if code == 0 || intentionalStop {
+            appendLog("[SERVER] Stopped")
+            crashCount = 0
+        } else {
+            appendLog("[SERVER] Crashed (exit code \(code))")
+            lastError = "Server exited with code \(code). Check logs for details."
+            scheduleRestart()
+        }
+        // A restart() requested a clean stop-then-start: relaunch now that the
+        // previous process has actually terminated.
+        if let restart = pendingRestart {
+            pendingRestart = nil
+            launch(restart)
         }
     }
 

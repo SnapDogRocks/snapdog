@@ -13,6 +13,11 @@ import TOMLKit
         }
     }
 
+    private func parse(_ candidate: ConfigurationSetup.Candidate) throws -> TOMLTable {
+        let source = try #require(String(bytes: candidate.bytes, encoding: .utf8))
+        return try TOMLTable(string: source)
+    }
+
     @Test(arguments: ConfigurationSetupDraft.Mode.allCases)
     func aNewSetupUsesOnlyItsSelectedModeAndWritesNothingUntilCommit(mode: ConfigurationSetupDraft.Mode) throws {
         let f = Fixture()
@@ -23,7 +28,7 @@ import TOMLKit
                                            gateway: "udp://gateway.local:3671", individualAddress: "1.1.100")
         let candidate = try ConfigurationSetup.prepare(draft, from: baseline)
         #expect(!FileManager.default.fileExists(atPath: f.directory.path))
-        let table = try TOMLTable(string: String(decoding: candidate.bytes, as: UTF8.self))
+        let table = try parse(candidate)
         #expect(table["http"]?.table?["bind"]?.string == "127.0.0.1")
         #expect(table["snapcast"]?.table?["streaming_bind"]?.string == "127.0.0.1")
         switch mode {
@@ -51,7 +56,7 @@ import TOMLKit
         defer { f.remove() }
         let baseline = try ConfigurationSetup.begin(at: f.config)
         let candidate = try ConfigurationSetup.prepare(.init(zoneName: "Living", enableNetworkSpeakers: true), from: baseline)
-        let table = try TOMLTable(string: String(decoding: candidate.bytes, as: UTF8.self))
+        let table = try parse(candidate)
         #expect(table["snapcast"]?.table?["streaming_bind"] == nil)
         #expect(table["http"]?.table?["bind"]?.string == "127.0.0.1")
     }
@@ -76,7 +81,7 @@ import TOMLKit
         let draft = ConfigurationSetupDraft(mode: .ets, zoneName: "Living", individualAddress: "1.1.100")
         let candidate = try ConfigurationSetup.prepare(draft, from: baseline)
         #expect(try Data(contentsOf: f.config) == Data(previous.utf8))
-        let table = try TOMLTable(string: String(decoding: candidate.bytes, as: UTF8.self))
+        let table = try parse(candidate)
         #expect(table["name"]?.string == "Music Server")
         #expect(table["http"]?.table?["port"]?.int == 8080)
         #expect(table["http"]?.table?["api_keys"]?.array?.first?.string == "synthetic")

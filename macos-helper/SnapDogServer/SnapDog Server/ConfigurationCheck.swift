@@ -8,38 +8,63 @@ enum ConfigurationLocation: Equatable, Sendable {
     case knxGateway, knxAddress, knxInterface, knxMode, knxGroup, zoneKNX, clientKNX, toml
 
     static func locate(_ diagnostic: String) -> Self {
-        let lines = diagnostic.split(whereSeparator: \.isNewline).map(String.init)
-        func starts(_ prefix: String) -> Bool { lines.contains { $0.hasPrefix(prefix) } }
+        let lines = DiagnosticLines(diagnostic)
+        if let location = lines.location(in: [
+            (.toml, ["Failed to parse ", "TOML parse error", "Failed to read "]),
+            (.zones, ["Duplicate zone name:"]),
+            (.clients, ["At least one [[client]]", "Duplicate client name:", "Duplicate client MAC address:"]),
+        ]) { return location }
+        if let mac = lines.quoted(after: "Invalid MAC address format: '", before: "'") { return .clientMAC(mac) }
+        if let client = lines.quoted(after: "Client '", before: "' references unknown zone '") { return .clientZone(client) }
+        if let location = lines.location(in: [
+            (.sampleRate, ["Unsupported sample rate:"]),
+            (.bitDepth, ["Unsupported bit depth:"]),
+            (.streamingBind, ["[snapcast].streaming_bind = "]),
+            (.codec, ["codec f32lz4e is configured with an empty encryption key"]),
+            (.apiKeys, ["[http].api_keys contains an empty key."]),
+            (.subsonicURL, ["Invalid Subsonic URL", "Subsonic URL must use"]),
+        ]) { return location }
+        if lines.values.contains(where: { $0.contains("[mqtt] broker") ||
+            ($0.hasPrefix("Invalid [mqtt] section") && $0.contains("key `broker` (line")) }) { return .mqttBroker }
+        if let location = locateKNX(lines) { return location }
+        if lines.values.contains(where: { $0.contains("[http].port") && $0.contains("[snapcast].streaming_port") }) { return .ports }
+        return .toml
+    }
+
+    private static func locateKNX(_ lines: DiagnosticLines) -> Self? {
+        if let location = lines.location(in: [
+            (.knxGateway, ["Invalid [knx] url", "KNX client mode requires 'url'"]),
+            (.knxAddress, ["Invalid KNX individual address", "KNX device mode requires 'individual_address'"]),
+            (.knxInterface, ["[knx].bind must be an IPv4"]),
+            (.knxMode, ["KNX device mode uses ETS group addresses", "KNX device mode cannot use a gateway URL",
+                        "KNX device mode requires ETS persistence"]),
+        ]) { return location }
+        if lines.values.contains(where: { $0.hasPrefix("Invalid Group Address '") && $0.contains(" for [knx] ") }) { return .knxGroup }
+        if lines.values.contains(where: { $0.hasPrefix("Zone '") && $0.hasSuffix("' KNX error") }) { return .zoneKNX }
+        if lines.values.contains(where: { $0.hasPrefix("Client '") && $0.hasSuffix("' KNX error") }) { return .clientKNX }
+        return nil
+    }
+
+    private struct DiagnosticLines {
+        let values: [String]
+
+        init(_ diagnostic: String) {
+            values = diagnostic.split(whereSeparator: \.isNewline).map(String.init)
+        }
+
+        func location(in routes: [(ConfigurationLocation, [String])]) -> ConfigurationLocation? {
+            routes.first { _, prefixes in
+                prefixes.contains { prefix in values.contains { $0.hasPrefix(prefix) } }
+            }?.0
+        }
+
         func quoted(after prefix: String, before ending: String) -> String? {
-            guard let line = lines.first(where: { $0.hasPrefix(prefix) }),
+            guard let line = values.first(where: { $0.hasPrefix(prefix) }),
                   let range = line.range(of: ending, options: .backwards) else { return nil }
             let start = line.index(line.startIndex, offsetBy: prefix.count)
             guard start <= range.lowerBound else { return nil }
             return String(line[start..<range.lowerBound])
         }
-        if starts("Failed to parse ") || starts("TOML parse error") || starts("Failed to read ") { return .toml }
-        if starts("Duplicate zone name:") { return .zones }
-        if starts("At least one [[client]]") || starts("Duplicate client name:") || starts("Duplicate client MAC address:") { return .clients }
-        if let mac = quoted(after: "Invalid MAC address format: '", before: "'") { return .clientMAC(mac) }
-        if let client = quoted(after: "Client '", before: "' references unknown zone '") { return .clientZone(client) }
-        if starts("Unsupported sample rate:") { return .sampleRate }
-        if starts("Unsupported bit depth:") { return .bitDepth }
-        if starts("[snapcast].streaming_bind = ") { return .streamingBind }
-        if starts("codec f32lz4e is configured with an empty encryption key") { return .codec }
-        if starts("[http].api_keys contains an empty key.") { return .apiKeys }
-        if starts("Invalid Subsonic URL") || starts("Subsonic URL must use") { return .subsonicURL }
-        if lines.contains(where: { $0.contains("[mqtt] broker") ||
-            ($0.hasPrefix("Invalid [mqtt] section") && $0.contains("key `broker` (line")) }) { return .mqttBroker }
-        if starts("Invalid [knx] url") || starts("KNX client mode requires 'url'") { return .knxGateway }
-        if starts("Invalid KNX individual address") || starts("KNX device mode requires 'individual_address'") { return .knxAddress }
-        if starts("[knx].bind must be an IPv4") { return .knxInterface }
-        if starts("KNX device mode uses ETS group addresses") || starts("KNX device mode cannot use a gateway URL") ||
-            starts("KNX device mode requires ETS persistence") { return .knxMode }
-        if lines.contains(where: { $0.hasPrefix("Invalid Group Address '") && $0.contains(" for [knx] ") }) { return .knxGroup }
-        if lines.contains(where: { $0.hasPrefix("Zone '") && $0.hasSuffix("' KNX error") }) { return .zoneKNX }
-        if lines.contains(where: { $0.hasPrefix("Client '") && $0.hasSuffix("' KNX error") }) { return .clientKNX }
-        if lines.contains(where: { $0.contains("[http].port") && $0.contains("[snapcast].streaming_port") }) { return .ports }
-        return .toml
     }
 
     var guidance: String? {
@@ -172,25 +197,29 @@ enum ConfigurationCheck {
                 return .blocked(.unavailable(String(localized: "Configuration validation timed out.")))
             }
             let checked = Checked(contents: contents, binary: binary, config: config, environment: environment)
-            guard checked.stillMatches() else { return .blocked(.changed) }
-            guard proc.terminationReason == .exit else {
-                return .blocked(.unavailable(String(localized: "The configuration checker stopped unexpectedly.")))
-            }
-            if proc.terminationStatus == 0 { return .valid(checked) }
-            if proc.terminationStatus == 2 {
-                return .blocked(.unavailable(String(localized: "The bundled server does not support this configuration check.")))
-            }
-            let reader = try FileHandle(forReadingFrom: output)
-            defer { try? reader.close() }
-            let data = try reader.read(upToCount: 8192) ?? Data()
-            let reason = diagnostic(String(decoding: data, as: UTF8.self))
-            if reason.split(separator: "\n").contains("At least one [[zone]] must be configured") {
-                return .blocked(.noZones)
-            }
-            return .blocked(.invalid(reason))
+            return try checkResult(process: proc, checked: checked, output: output)
         } catch {
             return .blocked(.unavailable(error.localizedDescription))
         }
+    }
+
+    private static func checkResult(process: Process, checked: Checked, output: URL) throws -> Result {
+        guard checked.stillMatches() else { return .blocked(.changed) }
+        guard process.terminationReason == .exit else {
+            return .blocked(.unavailable(String(localized: "The configuration checker stopped unexpectedly.")))
+        }
+        if process.terminationStatus == 0 { return .valid(checked) }
+        if process.terminationStatus == 2 {
+            return .blocked(.unavailable(String(localized: "The bundled server does not support this configuration check.")))
+        }
+        let reader = try FileHandle(forReadingFrom: output)
+        defer { try? reader.close() }
+        let data = try reader.read(upToCount: 8192) ?? Data()
+        let reason = diagnostic(String(bytes: data, encoding: .utf8) ?? "")
+        if reason.split(separator: "\n").contains("At least one [[zone]] must be configured") {
+            return .blocked(.noZones)
+        }
+        return .blocked(.invalid(reason))
     }
 
     static func diagnostic(_ stderr: String) -> String {
