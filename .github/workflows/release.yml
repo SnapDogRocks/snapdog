@@ -121,7 +121,7 @@ jobs:
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
           owner: metaneutrons
-          repositories: apt-archive
+          repositories: release-hub
           permission-actions: write
           permission-contents: read
       - name: Archive dispatch — confirm the token reaches only the archive
@@ -135,8 +135,8 @@ jobs:
             [ -n "$repo" ] || continue
             reach+=("$repo")
           done < <(gh api /installation/repositories --jq '.repositories[].full_name' | sort)
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "metaneutrons/apt-archive" ]]; then
-            echo "::error::PF002 the archive-dispatch token reaches ${#reach[@]} repositories, expected only metaneutrons/apt-archive"
+          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "metaneutrons/release-hub" ]]; then
+            echo "::error::PF002 the archive-dispatch token reaches ${#reach[@]} repositories, expected only metaneutrons/release-hub"
             exit 1
           fi
 
@@ -1812,7 +1812,7 @@ jobs:
     timeout-minutes: 30
     environment: release
     env:
-      ARCHIVE_REPO: metaneutrons/apt-archive
+      ARCHIVE_REPO: metaneutrons/release-hub
       # Two different names for the same archive, and the dispatch takes the
       # first: `domain` is a choice input listing the manifest directories under
       # domains/, while the host only appears inside that manifest and in the
@@ -1830,7 +1830,7 @@ jobs:
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
           owner: metaneutrons
-          repositories: apt-archive
+          repositories: release-hub
           permission-actions: write
           permission-contents: read
 
