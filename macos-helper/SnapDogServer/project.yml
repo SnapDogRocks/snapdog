@@ -64,11 +64,13 @@ targets:
         CFBundleName: SnapDog Server
         CFBundleDisplayName: SnapDog Server
         CFBundleIdentifier: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSHumanReadableCopyright: "Copyright © 2026 Fabian Schmieder. All rights reserved."
         SUFeedURL: "https://updates.snapdog.cc/helper/appcast.xml"
         SUPublicEDKey: "KIg907mzCZc4rIUC2zNxtu2HOxy1tDVSOOKrix2ZR9w="
 
-  # Unit tests of the configuration parser. The two source files are compiled into the test
+  # Unit tests of configuration handling. Sources are compiled into the test
   # bundle itself (no host app), so a test run never starts the menu bar app or the server.
   SnapDog ServerTests:
     type: bundle.unit-test
@@ -76,6 +78,9 @@ targets:
     sources:
       - path: SnapDog ServerTests
       - path: SnapDog Server/ConfigModel.swift
+      - path: SnapDog Server/ConfigurationCheck.swift
+      - path: SnapDog Server/ConfigurationSetup.swift
+      - path: SnapDog Server/ServerManager.swift
       - path: SnapDog Server/TOMLConfigParser.swift
     dependencies:
       - package: TOMLKit

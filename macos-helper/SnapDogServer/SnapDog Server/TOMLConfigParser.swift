@@ -6,9 +6,161 @@ import TOMLKit
 // `x["k"] as? String`) silently return nil in TOMLKit 0.6 — the whole parser used to load
 // nothing and round-trip only defaults. Verified against TOMLKit 0.6.0.
 enum TOMLConfigParser {
+    struct APIKeySettings: Equatable {
+        fileprivate let legacy: [String]?
+        fileprivate let keychain: String?
+
+        var values: [String] {
+            if let keychain { return keychain.split(separator: ",").map(String.init) }
+            return legacy ?? []
+        }
+
+        var hasLegacyKeys: Bool { legacy != nil }
+    }
+
+    struct DamagedConfiguration {
+        fileprivate let url: URL
+        fileprivate let bytes: Data
+    }
+
+    private enum EditError: LocalizedError {
+        case invalidEncoding, changed, nonRegularFile, invalidAPIKey, rollbackFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidEncoding: String(localized: "The TOML file is not valid UTF-8.")
+            case .changed: String(localized: "The configuration changed on disk. Reload it before applying this change.")
+            case .nonRegularFile: String(localized: "Only a regular TOML file can be replaced.")
+            case .invalidAPIKey: String(localized: "API keys cannot contain commas or line breaks.")
+            case .rollbackFailed: String(localized: "The API keys could not be fully saved or restored. Reload Settings and check the keys before restarting.")
+            }
+        }
+    }
+
+    static func normalizedAPIKeys(_ values: [String]) -> [String] {
+        values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private static func readBytes(at url: URL) throws -> Data? {
+        do {
+            return try Data(contentsOf: url)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain
+                && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) {
+            return nil
+        }
+    }
+
+    private static func parse(_ bytes: Data) throws -> TOMLTable {
+        guard let content = String(data: bytes, encoding: .utf8) else { throw EditError.invalidEncoding }
+        return try TOMLTable(string: content)
+    }
+
+    private static func legacyAPIKeys(_ root: TOMLTable?) throws -> [String]? {
+        guard let value = root?["http"]?.table?["api_keys"] else { return nil }
+        guard let array = value.array else { throw InvalidSection(name: "http.api_keys") }
+        let keys = array.compactMap(\.string)
+        guard keys.count == array.count else { throw InvalidSection(name: "http.api_keys") }
+        return keys
+    }
+
+    static func apiKeySettings(at url: URL, readKeychain: () throws -> String?) throws -> APIKeySettings {
+        let root = try readBytes(at: url).map(parse)
+        if let root { try checkEditableStructure(root) }
+        return APIKeySettings(legacy: try legacyAPIKeys(root), keychain: try readKeychain())
+    }
+
+    /// Only this explicit action removes the legacy TOML setting. Retain all other TOML keys.
+    /// Store the override first so removing a nonempty TOML key can never expose the API
+    /// because the replacement Keychain value was inaccessible or failed to save.
+    static func applyAPIKeys(_ keys: [String], to url: URL, replacing original: APIKeySettings,
+                             readKeychain: () throws -> String?, writeKeychain: (String?) throws -> Void) throws
+        -> APIKeySettings {
+        let keys = normalizedAPIKeys(keys)
+        guard keys.allSatisfy({ !$0.contains(",") && !$0.contains(where: \.isNewline) }) else {
+            throw EditError.invalidAPIKey
+        }
+        let bytes = try readBytes(at: url)
+        let root = try bytes.map(parse)
+        if let root { try checkEditableStructure(root) }
+        let legacy = try legacyAPIKeys(root)
+        if legacy != nil { try requireRegularFile(at: url) }
+        guard legacy == original.legacy, try readKeychain() == original.keychain else { throw EditError.changed }
+        let next = keys.joined(separator: ",")
+        try writeKeychain(next)
+        do {
+            guard try readBytes(at: url) == bytes else { throw EditError.changed }
+            if let root, let http = root["http"]?.table, legacy != nil {
+                try requireRegularFile(at: url)
+                http.removeIfPresent("api_keys")
+                root["http"] = http
+                try root.convert().write(to: url, atomically: true, encoding: .utf8)
+            }
+        } catch {
+            do { try writeKeychain(original.keychain) } catch { throw EditError.rollbackFailed }
+            throw error
+        }
+        return APIKeySettings(legacy: nil, keychain: next)
+    }
+
+    /// Only syntax or encoding failures are eligible for the destructive recovery flow.
+    /// A valid TOML file with invalid settings must be repaired, not discarded.
+    static func damagedConfiguration(at url: URL) throws -> DamagedConfiguration? {
+        guard let bytes = try readBytes(at: url) else { return nil }
+        do {
+            _ = try parse(bytes)
+            return nil
+        } catch {
+            try requireRegularFile(at: url)
+            return DamagedConfiguration(url: url, bytes: bytes)
+        }
+    }
+
+    /// Called only from the confirmation action with the exact bytes that were offered to
+    /// the user. Save those bytes privately before atomically installing a setup template.
+    static func replaceDamagedConfiguration(_ original: DamagedConfiguration) throws -> URL {
+        let url = original.url
+        try requireRegularFile(at: url)
+        guard try readBytes(at: url) == original.bytes else { throw EditError.changed }
+        let folder = url.deletingLastPathComponent().appendingPathComponent("config-backup-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        let backup = folder.appendingPathComponent(url.lastPathComponent)
+        try original.bytes.write(to: backup, options: .withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
+        // Do not discard an edit made in another application while the backup was being made.
+        try requireRegularFile(at: url)
+        guard try readBytes(at: url) == original.bytes else { throw EditError.changed }
+        try ConfigurationSetup.emptyTemplate.write(to: url, atomically: true, encoding: .utf8)
+        return backup
+    }
+
+    private static func requireRegularFile(at url: URL) throws {
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true else { throw EditError.nonRegularFile }
+    }
+
+    private struct InvalidSection: LocalizedError {
+        let name: String
+        var errorDescription: String? { String(localized: "Unexpected TOML structure for \(name).") }
+    }
+
+    private static func checkEditableStructure(_ table: TOMLTable) throws {
+        for key in ["http", "audio", "snapcast", "subsonic", "spotify", "airplay", "mqtt", "knx"] {
+            if let value = table[key], value.table == nil { throw InvalidSection(name: key) }
+        }
+        for key in ["zone", "client", "radio"] {
+            if let value = table[key] {
+                guard let entries = value.array, entries.allSatisfy({ $0.table != nil }) else {
+                    throw InvalidSection(name: key)
+                }
+            }
+        }
+    }
+
     static func load(from url: URL) throws -> ConfigModel {
         let content = try String(contentsOf: url, encoding: .utf8)
         let table = try TOMLTable(string: content)
+        try checkEditableStructure(table)
         let model = ConfigModel()
 
         // Subsonic
@@ -36,6 +188,7 @@ enum TOMLConfigParser {
             model.codec = snap["codec"]?.string ?? "flac"
             model.encryptionPsk = snap["encryption_psk"]?.string ?? ""
             model.streamingPort = snap["streaming_port"]?.int ?? 1704
+            model.streamingBind = snap["streaming_bind"]?.string ?? ""
             model.unknownClients = snap["unknown_clients"]?.string ?? "accept"
             model.groupVolumeMode = snap["group_volume_mode"]?.string ?? "compressed"
             model.defaultZone = snap["default_zone"]?.string ?? ""
@@ -75,14 +228,21 @@ enum TOMLConfigParser {
             model.mqtt.baseTopic = mqtt["base_topic"]?.string ?? "snapdog"
         }
 
-        // KNX — global settings only (per-zone/client GA matrices are left untouched)
+        // KNX: keep conflicting legacy configuration visible until the user cleans it up.
         if let knx = table["knx"]?.table {
             model.knx.enabled = true
             model.knx.role = knx["role"]?.string ?? knx["mode"]?.string ?? "client"
             model.knx.url = knx["url"]?.string ?? ""
             model.knx.individualAddress = knx["individual_address"]?.string ?? ""
+            model.knx.bind = knx["bind"]?.string ?? ""
+            model.knx.startProgrammingMode = knx["start_prog_mode"]?.bool ?? false
             model.knx.persistEts = knx["persist_ets_config"]?.bool ?? true
             model.knx.restartAfterEts = knx["restart_after_ets"]?.bool ?? true
+            model.knx.heartbeatMinutes = knx["heartbeat_minutes"]?.int ?? 5
+            model.knx.syncSystemClock = knx["sync_system_clock"]?.bool ?? false
+            for key in ConfigModel.globalKnxFields {
+                model.knx.addresses[key] = knx[key]?.string
+            }
         }
 
         // Zones
@@ -131,20 +291,22 @@ enum TOMLConfigParser {
     static func save(_ model: ConfigModel, to url: URL) throws {
         // Load the existing file so keys the UI doesn't manage are preserved.
         let existing: TOMLTable
-        if let content = try? String(contentsOf: url, encoding: .utf8),
-           let table = try? TOMLTable(string: content) {
-            existing = table
-        } else {
+        var isNewFile = false
+        do {
+            let content = try String(contentsOf: url, encoding: .utf8)
+            existing = try TOMLTable(string: content)
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain
+                && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) {
             existing = TOMLTable()
+            isNewFile = true
         }
+        try checkEditableStructure(existing)
 
-        // HTTP — port only; api_keys are Keychain-backed (injected via env) and never written by the
-        // app. A value that is already in the file is left as it is.
+        // HTTP — port only; ordinary saves leave a legacy api_keys entry intact.
+        // Applying API keys explicitly transfers ownership to the Keychain.
         let http = existing["http"]?.table ?? TOMLTable()
         http["port"] = model.httpPort
-        if http["base_url"]?.string == nil {
-            http["base_url"] = "http://localhost:\(model.httpPort)"
-        }
+        if isNewFile { http["bind"] = "127.0.0.1" }
         existing["http"] = http
 
         // Audio — output format + mixing from the model
@@ -162,6 +324,10 @@ enum TOMLConfigParser {
         // Encryption PSK is Keychain-backed (injected via SNAPDOG_SNAPCAST_ENCRYPTION_PSK); the app
         // never writes it and leaves a value that is already in the file as it is.
         snap["streaming_port"] = model.streamingPort
+        let streamingBind = model.streamingBind.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !streamingBind.isEmpty || snap["streaming_bind"]?.string != nil {
+            snap.setOrRemove("streaming_bind", streamingBind.isEmpty ? nil : streamingBind)
+        }
         snap["group_volume_mode"] = model.groupVolumeMode
         snap["unknown_clients"] = model.unknownClients
         snap.setOrRemove("default_zone", model.defaultZone.isEmpty ? nil : model.defaultZone)
@@ -203,7 +369,7 @@ enum TOMLConfigParser {
         }
 
         // AirPlay — write the section if a password or a non-default mode is set.
-        if !model.airplayPassword.isEmpty || model.airplayMode != "airplay2" {
+        if existing["airplay"] != nil || !model.airplayPassword.isEmpty || model.airplayMode != "airplay2" {
             let ap = existing["airplay"]?.table ?? TOMLTable()
             ap.setOrRemove("password", model.airplayPassword.isEmpty ? nil : model.airplayPassword)
             ap["mode"] = model.airplayMode
@@ -226,15 +392,32 @@ enum TOMLConfigParser {
             existing.removeIfPresent("mqtt")
         }
 
-        // KNX — global settings only; per-zone/client GA tables are preserved in place.
+        // KNX: write canonical keys. Keep an existing invalid mix visible until explicit cleanup.
         if model.knx.enabled {
             let knx = existing["knx"]?.table ?? TOMLTable()
+            knx.removeIfPresent("mode")
             knx["role"] = model.knx.role
             knx.setOrRemove("url", model.knx.url.isEmpty ? nil : model.knx.url)
-            knx.setOrRemove("individual_address",
-                            model.knx.individualAddress.isEmpty ? nil : model.knx.individualAddress)
-            knx["persist_ets_config"] = model.knx.persistEts
-            knx["restart_after_ets"] = model.knx.restartAfterEts
+            if model.knx.role == "device" {
+                knx.setOrRemove("individual_address", model.knx.individualAddress.isEmpty ? nil : model.knx.individualAddress)
+                knx.setOrRemove("bind", model.knx.bind.isEmpty ? nil : model.knx.bind)
+                knx["start_prog_mode"] = model.knx.startProgrammingMode
+                knx["persist_ets_config"] = model.knx.persistEts
+                knx["restart_after_ets"] = model.knx.restartAfterEts
+            }
+            if model.knx.heartbeatMinutes != 5 || knx["heartbeat_minutes"] != nil {
+                knx["heartbeat_minutes"] = model.knx.heartbeatMinutes
+            }
+            if model.knx.syncSystemClock || knx["sync_system_clock"] != nil {
+                knx["sync_system_clock"] = model.knx.syncSystemClock
+            }
+            for key in ConfigModel.globalKnxFields {
+                if let address = model.knx.addresses[key], !address.isEmpty {
+                    knx[key] = address
+                } else if knx[key]?.string != nil {
+                    knx.removeIfPresent(key)
+                }
+            }
             existing["knx"] = knx
         } else {
             existing.removeIfPresent("knx")
@@ -318,6 +501,9 @@ enum TOMLConfigParser {
         // old array, and removing it any earlier would free them.
         if model.radios.isEmpty { existing.removeIfPresent("radio") } else { existing["radio"] = radiosArr }
 
+        if isNewFile {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
         try existing.convert().write(to: url, atomically: true, encoding: .utf8)
     }
 
@@ -340,12 +526,14 @@ enum TOMLConfigParser {
     /// Write the `knx` dictionary back as a sub-table (dropping empty values); removes the
     /// sub-table entirely when nothing is set.
     private static func writeKnx(_ ga: [String: String], into table: TOMLTable) {
-        let filtered = ga.filter { !$0.value.isEmpty }
-        if filtered.isEmpty {
+        let knx = table["knx"]?.table ?? TOMLTable()
+        for key in knx.keys where knx[key]?.string != nil && (ga[key] ?? "").isEmpty {
+            knx.removeIfPresent(key)
+        }
+        for (key, value) in ga where !value.isEmpty { knx[key] = value }
+        if knx.keys.isEmpty {
             table.removeIfPresent("knx")
         } else {
-            let knx = TOMLTable()
-            for (key, value) in filtered { knx[key] = value }
             table["knx"] = knx
         }
     }

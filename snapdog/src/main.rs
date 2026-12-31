@@ -38,6 +38,10 @@ struct Cli {
     #[arg(long, requires = "config")]
     check_config: bool,
 
+    /// Also reject bind addresses that are not assigned to this host
+    #[arg(long, requires = "check_config")]
+    check_local_binds: bool,
+
     /// Internal `SnapDog` OS compatibility handshake, with no side effects.
     #[arg(long, hide = true)]
     verify_knx_os_contract: Option<u16>,
@@ -306,6 +310,10 @@ pub async fn run_app() -> Result<()> {
         if let Some(bind) = app_config.snapcast.streaming_bind
             && config::address_is_not_local(bind)
         {
+            anyhow::ensure!(
+                !cli.check_local_binds,
+                "[snapcast].streaming_bind = {bind} is not an address of this host. Check the bind setting."
+            );
             app_config.warn(format!(
                 "[snapcast].streaming_bind = {bind} is not an address of this host (or not one \
                  that can be bound), so the server would not start here. Check the address, or \
@@ -316,6 +324,11 @@ pub async fn run_app() -> Result<()> {
         net::listener::check_unique(&planned)?;
         for listener in net::listener::unassigned(&planned) {
             if listener.service != "Snapcast streaming" {
+                anyhow::ensure!(
+                    !cli.check_local_binds,
+                    "{listener} cannot be bound: {} is not an address of this host. Check the bind setting of that service.",
+                    listener.addr.ip()
+                );
                 app_config.warn(format!(
                     "{listener} is not an address of this host (or not one that can be bound), \
                      so the server would not start here. Check the bind setting of that \

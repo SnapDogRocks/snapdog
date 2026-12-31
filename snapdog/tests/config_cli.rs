@@ -85,6 +85,22 @@ fn run_check(config: &str, extra_args: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn check_local_binds_rejects_an_unassigned_address_without_changing_portable_checks() {
+    let remote = "[http]\nbind = \"192.0.2.240\"\n[[zone]]\nname = \"Living\"";
+    let output = run_check(remote, &[]);
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not an address of this host"));
+    let output = run_check(remote, &["--check-local-binds"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not an address of this host"));
+    let output = run_check(
+        "[http]\nbind = \"127.0.0.1\"\n[[zone]]\nname = \"Living\"",
+        &["--check-local-binds"],
+    );
+    assert!(output.status.success());
+}
+
+#[test]
 fn check_config_prints_warnings_on_stderr_and_keeps_stdout_clean() {
     let output = run_check(
         r#"
