@@ -141,6 +141,8 @@ appcast over R2, universal build).
   into the existing appcast so the latest stable and beta items coexist (channel gating). The
   tagging/merge/XML logic is locally unit-tested (5 scenarios + signature preservation); the R2
   fetch/put path and Sparkle client gating are verified only on the next real (beta) release.
+  **Superseded:** release-hub writes the appcast since the release moved there, for stable
+  releases only. `merge-appcast.py` is gone. No beta item was ever published.
 - **MAC-T22** ✅ (mostly) — Subsonic/MQTT passwords, the encryption PSK and API keys are stored
   in the Keychain (`Secrets` in ServerManager.swift), kept out of the TOML, and injected at spawn
   via `SNAPDOG_*` env vars (the server already reads them, `config/mod.rs:332-357`). Legacy
