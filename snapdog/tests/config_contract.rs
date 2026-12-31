@@ -278,11 +278,22 @@ fn deb_and_aur_install_the_packaged_config_not_the_example() {
     ))
     .unwrap();
     assert!(
-        pkgbuild.contains("snapdog/debian/snapdog.toml"),
-        "the AUR package must install debian/snapdog.toml"
+        pkgbuild.contains(r#"packaging/snapdog.toml "$pkgdir/etc/snapdog/snapdog.toml""#),
+        "the AUR package must install the packaged snapdog.toml"
+    );
+    // It comes out of the release archive, so the release has to put the right file there.
+    let release = include_str!("../../.github/workflows/release.yml");
+    let packaging = release
+        .split("mkdir -p \"$archive/packaging\"")
+        .nth(1)
+        .and_then(|rest| rest.split("\"$archive/packaging/\"").next())
+        .expect("release.yml fills the packaging directory");
+    assert!(
+        packaging.contains("snapdog/debian/snapdog.toml"),
+        "the release archive must carry debian/snapdog.toml"
     );
     assert!(
-        !pkgbuild.contains(r#"$srcdir/snapdog.example.toml" "$pkgdir/etc/snapdog"#),
+        !pkgbuild.contains("snapdog.example.toml"),
         "the AUR package must not install the example as the live config"
     );
 }
