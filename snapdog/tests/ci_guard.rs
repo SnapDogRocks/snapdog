@@ -249,6 +249,7 @@ const GUARDED_FILES: &[&str] = &[
     "snapdog.example.toml",
     "docs/api/asyncapi.json",
     "aur/snapdog/PKGBUILD",
+    "aur/snapdog-client/PKGBUILD",
     "assets/radio-cover.png",
     "knx/snapdog.knxprod",
     "xtask/i18n/de-DE.toml",
@@ -369,6 +370,58 @@ fn floating_image_tags_move_only_after_promotion() {
             promote.contains(&format!("repo: {repo}")),
             "promote-images does not move the floating tags of {}",
             repo.trim_end()
+        );
+    }
+}
+
+/// release-hub installs into the package channels what the release carries. Each PKGBUILD
+/// may only take files from the `packaging` directory that the release archive really has.
+#[test]
+fn the_release_archive_carries_what_the_pkgbuilds_install() {
+    let build = release_job("build");
+    for package in ["snapdog", "snapdog-client"] {
+        let path = repository_root().join(format!("aur/{package}/PKGBUILD"));
+        let pkgbuild = std::fs::read_to_string(path).expect("readable PKGBUILD");
+        let files: Vec<&str> = pkgbuild
+            .split_whitespace()
+            .filter_map(|word| word.strip_prefix("packaging/"))
+            .collect();
+        assert!(files.len() >= 3, "{package} installs only {files:?}");
+        for file in files {
+            let folder = if file == "snapdog.toml" || !file.contains("client") {
+                "snapdog"
+            } else {
+                "snapdog-client"
+            };
+            assert!(
+                ["systemd", "debian", "dbus"].iter().any(|kind| {
+                    let source = format!("{folder}/{kind}/{file}");
+                    build.contains(&source) && repository_root().join(source).is_file()
+                }),
+                "{package} installs packaging/{file}, which the release archive does not carry"
+            );
+        }
+    }
+}
+
+/// The channels accept stable releases only, and a release that cannot reach them must not
+/// become public.
+#[test]
+fn the_channels_follow_the_promotion() {
+    assert!(release_job("publish-release").contains("preflight"));
+    assert!(release_job("channels").contains("needs: [meta, promote]"));
+    let channels = release_job("channels");
+    for entry in [
+        "channel: apt, project: snapdog }",
+        "channel: homebrew, project: snapdog }",
+        "channel: homebrew, project: snapdog-client }",
+        "channel: aur, project: snapdog }",
+        "channel: aur, project: snapdog-client }",
+        "channel: sparkle, project: snapdog }",
+    ] {
+        assert!(
+            channels.contains(entry),
+            "release.yml no longer asks for {entry}"
         );
     }
 }
