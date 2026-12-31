@@ -81,42 +81,11 @@ jobs:
     runs-on: macos-latest
     environment: release
     steps:
-      - name: Homebrew — App token issuance and reach
-        id: homebrew
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: SnapDogRocks
-          repositories: homebrew-tap
-          permission-contents: write
-          permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-      - name: Homebrew — confirm the token reaches only the tap
-        env:
-          GH_TOKEN: ${{ steps.homebrew.outputs.token }}
-        run: |
-          set -euo pipefail
-          # `mapfile` is a bash 4 builtin and this job runs on macOS, whose only
-          # bash is 3.2 — it died here with exit 127 on the first real release
-          # (v0.27.5), skipping PF002-PF013 with it. `reach=()` is load-bearing:
-          # under `set -u` an undeclared array makes ${#reach[@]} abort before
-          # the PF001 diagnostic can print. `|| [ -n "$repo" ]` keeps a final
-          # line that carries no trailing newline, which plain `read` drops.
-          reach=()
-          while IFS= read -r repo || [ -n "$repo" ]; do
-            [ -n "$repo" ] || continue
-            reach+=("$repo")
-          done < <(gh api /installation/repositories --jq '.repositories[].full_name' | sort)
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "SnapDogRocks/homebrew-tap" ]]; then
-            echo "::error::PF001 the Homebrew App token reaches ${#reach[@]} repositories, expected only SnapDogRocks/homebrew-tap"
-            exit 1
-          fi
-
-      - name: Archive dispatch — App token issuance and reach
+      # release-hub publishes to APT, Homebrew, the AUR and Sparkle. This repository
+      # holds none of those credentials, only the right to ask.
+      - name: release-hub — App token issuance and reach
         id: archive
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
@@ -124,42 +93,22 @@ jobs:
           repositories: release-hub
           permission-actions: write
           permission-contents: read
-      - name: Archive dispatch — confirm the token reaches only the archive
+      - name: release-hub — confirm the token reaches only the hub
         env:
           GH_TOKEN: ${{ steps.archive.outputs.token }}
         run: |
           set -euo pipefail
-          # bash 3.2 on macOS, as in the PF001 step above.
+          # `mapfile` is a bash 4 builtin and this job runs on macOS, whose only
+          # bash is 3.2. `reach=()` is load-bearing: under `set -u` an undeclared
+          # array makes ${#reach[@]} abort before the PF002 diagnostic can print.
+          # `|| [ -n "$repo" ]` keeps a final line without a trailing newline.
           reach=()
           while IFS= read -r repo || [ -n "$repo" ]; do
             [ -n "$repo" ] || continue
             reach+=("$repo")
           done < <(gh api /installation/repositories --jq '.repositories[].full_name' | sort)
           if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "metaneutrons/release-hub" ]]; then
-            echo "::error::PF002 the archive-dispatch token reaches ${#reach[@]} repositories, expected only metaneutrons/release-hub"
-            exit 1
-          fi
-
-      - name: AUR — key is accepted by aur.archlinux.org
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          test -n "$AUR_SSH_PRIVATE_KEY" || { echo "::error::PF003 AUR_SSH_PRIVATE_KEY is empty"; exit 1; }
-          umask 077
-          key="$RUNNER_TEMP/aur-preflight-key"
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$key"
-          # -F /dev/null: without it, IdentitiesOnly=yes still lets a key from the
-          # user's own ~/.ssh/config through and the check would prove nothing
-          # about this specific key. Do not judge by exit code: the AUR's forced
-          # command greets with a non-zero exit even on success; the accepted or
-          # rejected string is the only thing that carries evidence.
-          out=$(ssh -F /dev/null -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o StrictHostKeyChecking=no -i "$key" \
-            aur@aur.archlinux.org help 2>&1) || true
-          rm -f "$key"
-          if printf '%s' "$out" | grep -qi 'Permission denied'; then
-            echo "::error::PF004 aur.archlinux.org rejected AUR_SSH_PRIVATE_KEY: $out"
+            echo "::error::PF002 the release-hub token reaches ${#reach[@]} repositories, expected only metaneutrons/release-hub"
             exit 1
           fi
 
@@ -217,32 +166,6 @@ jobs:
             exit 1
           fi
 
-      - name: Cloudflare — the appcast object is actually readable from R2
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
-          AWS_DEFAULT_REGION: auto
-        run: |
-          set -euo pipefail
-          # Liveness is not capability. This gate used to call
-          # /user/tokens/verify, which reports only whether a token is active,
-          # so a token that could not perform the operation passed here and
-          # failed later in update-appcast — after Homebrew and AUR had already
-          # published. Exercise the real operation instead: same bucket, same
-          # object, same access path update-appcast uses. Read-only.
-          for v in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_ENDPOINT_URL; do
-            eval "test -n \"\${$v:-}\"" || { echo "::error::PF012 $v is empty"; exit 1; }
-          done
-          if ! aws s3 cp "s3://snapdog-updates/helper/appcast.xml" \
-            "$RUNNER_TEMP/preflight-appcast.xml" --endpoint-url "$AWS_ENDPOINT_URL"; then
-            echo "::error::PF012c the R2 credentials cannot read snapdog-updates/helper/appcast.xml"
-            exit 1
-          fi
-          test -s "$RUNNER_TEMP/preflight-appcast.xml" \
-            || { echo "::error::PF012d the appcast read back empty"; exit 1; }
-          rm -f "$RUNNER_TEMP/preflight-appcast.xml"
-
       - name: snapdog-os PAT — reaches the target repository
         env:
           GH_TOKEN: ${{ secrets.SNAPDOG_OS_PAT }}
@@ -260,7 +183,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: webui/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -376,7 +299,7 @@ jobs:
       fail-fast: false
       matrix:
         # The Linux entries always; macOS and Windows only for a full release.
-        include: ${{ fromJSON(format('[{0}{1}]', '{"target":"x86_64-unknown-linux-gnu","os":"ubuntu-latest","container":"rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea"},{"target":"aarch64-unknown-linux-gnu","os":"ubuntu-24.04-arm","container":"rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea"}', inputs.scope != 'server-image' && ',{"target":"x86_64-apple-darwin","os":"macos-latest","container":""},{"target":"aarch64-apple-darwin","os":"macos-latest","container":""},{"target":"x86_64-pc-windows-msvc","os":"windows-2025","container":""}' || '')) }}
+        include: ${{ fromJSON(format('[{0}{1}]', '{"target":"x86_64-unknown-linux-gnu","os":"ubuntu-latest","container":"rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d"},{"target":"aarch64-unknown-linux-gnu","os":"ubuntu-24.04-arm","container":"rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d"}', inputs.scope != 'server-image' && ',{"target":"x86_64-apple-darwin","os":"macos-latest","container":""},{"target":"aarch64-apple-darwin","os":"macos-latest","container":""},{"target":"x86_64-pc-windows-msvc","os":"windows-2025","container":""}' || '')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
       # The bookworm container ships the rust-toolchain.toml version; only the
@@ -448,7 +371,7 @@ jobs:
           cp snapdog.example.toml "$archive/" 2>/dev/null || true
           mkdir -p "$archive/packaging"
           cp snapdog/systemd/snapdog.service snapdog/debian/snapdog.default \
-            snapdog/dbus/snapdog.conf \
+            snapdog/debian/snapdog.toml snapdog/dbus/snapdog.conf \
             snapdog-client/systemd/snapdog-client.service \
             snapdog-client/debian/snapdog-client.default \
             snapdog-client/dbus/snapdog-client.conf "$archive/packaging/"
@@ -689,6 +612,20 @@ jobs:
         run: |
           set -euo pipefail
           echo "DMG=SnapDog-Server-${{ needs.meta.outputs.version }}.dmg" >> "$GITHUB_ENV"
+      # Installed apps accept an update only with this signature. release-hub writes
+      # the feed from it, and cannot sign one itself.
+      - name: Sign the DMG for Sparkle
+        env:
+          SPARKLE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          # sign_update comes with the Sparkle package resolved during xcodebuild.
+          tool=$(find macos-helper/SnapDogServer/build/SourcePackages \
+            -name sign_update -path '*Sparkle*' -print -quit)
+          test -n "$tool" || { echo "::error::sign_update tool not found"; exit 1; }
+          printf '%s\n' "$SPARKLE_KEY" | "$tool" -p --ed-key-file - "$DMG" > "${DMG}.edsig"
+          [[ "$(<"${DMG}.edsig")" =~ ^[A-Za-z0-9+/]{86}==$ ]] \
+            || { echo "::error::Sparkle returned no EdDSA signature"; exit 1; }
       - name: Generate SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
@@ -708,49 +645,6 @@ jobs:
       - name: Cleanup keychain
         if: always()
         run: security delete-keychain build.keychain || true
-      - name: Generate Sparkle appcast
-        env:
-          SPARKLE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-          IS_PRERELEASE: ${{ needs.meta.outputs.prerelease }}
-          BUNDLE_MARKETING_VERSION: ${{ steps.bundle-version.outputs.marketing }}
-          BUNDLE_BUILD_VERSION: ${{ steps.bundle-version.outputs.build }}
-        run: |
-          VERSION=${{ needs.meta.outputs.version }}
-          TAG=${{ needs.meta.outputs.tag }}
-          DMG="SnapDog-Server-${VERSION}.dmg"
-
-          # Beta channel: a GitHub prerelease, or a tag carrying a pre-release identifier.
-          # Stable items carry no channel (offered to everyone); a beta item is only offered
-          # to updaters that opted into the "beta" channel (RFC MAC-0006 MAC-T23).
-          CHANNEL_LINE=""
-          if [ "$IS_PRERELEASE" = "true" ] || printf '%s' "$TAG" | grep -qiE '\-(beta|rc|alpha|pre)'; then
-            CHANNEL_LINE=$'      <sparkle:channel>beta</sparkle:channel>\n'
-            echo "Appcast item tagged for the beta channel"
-          fi
-
-          # Find sign_update from the Sparkle SPM package resolved during xcodebuild
-          SIGN_TOOL=$(find macos-helper/SnapDogServer/build/SourcePackages -name "sign_update" -path "*Sparkle*" 2>/dev/null | head -1)
-          if [ -z "$SIGN_TOOL" ]; then
-            SIGN_TOOL=$(find ~/Library/Developer/Xcode/DerivedData -name "sign_update" -path "*Sparkle*" 2>/dev/null | head -1)
-          fi
-          if [ -z "$SIGN_TOOL" ]; then
-            echo "::error::sign_update tool not found"
-            exit 1
-          fi
-
-          # Write key to temp file for signing
-          echo "$SPARKLE_KEY" > /tmp/sparkle_key
-          SIGNATURE=$("$SIGN_TOOL" "$DMG" --ed-key-file /tmp/sparkle_key | grep "edSignature" | cut -d'"' -f2)
-          rm /tmp/sparkle_key
-
-          if [ -z "$SIGNATURE" ]; then
-            echo "::error::Failed to generate EdDSA signature"
-            exit 1
-          fi
-
-          LENGTH=$(stat -f%z "$DMG")
-
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">\n  <channel>\n    <title>SnapDog Server</title>\n    <item>\n      <title>Version %s</title>\n%s      <sparkle:version>%s</sparkle:version>\n      <sparkle:shortVersionString>%s</sparkle:shortVersionString>\n      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>\n      <enclosure url="https://github.com/SnapDogRocks/snapdog/releases/download/%s/%s"\n        sparkle:edSignature="%s"\n        length="%s"\n        type="application/octet-stream"/>\n    </item>\n  </channel>\n</rss>\n' "$VERSION" "$CHANNEL_LINE" "$BUNDLE_BUILD_VERSION" "$BUNDLE_MARKETING_VERSION" "$TAG" "$DMG" "$SIGNATURE" "$LENGTH" > appcast.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
         with:
           name: snapdog-macos-app
@@ -759,7 +653,8 @@ jobs:
             SnapDog-Server-*.dmg.sha256
             SnapDog-Server-*.dmg.spdx.json
             SnapDog-Server-*.dmg.sigstore.json
-            appcast.xml
+            SnapDog-Server-*.dmg.edsig
+          if-no-files-found: error
 
   build-deb:
     name: Debian ${{ matrix.pkg }} (${{ matrix.arch }})
@@ -856,10 +751,59 @@ jobs:
             target/debian/*.deb.sigstore.json
           if-no-files-found: error
 
+  package-manifests:
+    name: Formulas and PKGBUILDs
+    needs: [meta, build]
+    if: inputs.scope == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
+        with:
+          pattern: snapdog-*
+          path: archives
+          merge-multiple: true
+      - name: Write them from the measured archives
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: .github/scripts/package-manifests.sh --tag "$TAG" --archives archives --output manifests
+      # .SRCINFO is what the AUR displays. makepkg writes it, nobody maintains it.
+      - name: Write .SRCINFO in a container
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/manifests:/manifests" \
+            archlinux:base-devel@sha256:fa2d4ce3310ddd90a4208e5168be8ad367da5129af1245f38fd2d803bcbe3239 \
+            bash -euc '
+              useradd -m builder
+              for pkg in snapdog snapdog-client; do
+                install -d -o builder "/tmp/$pkg"
+                install -m 644 "/manifests/$pkg.PKGBUILD" "/tmp/$pkg/PKGBUILD"
+                su builder -c "cd /tmp/$pkg && makepkg --printsrcinfo" > "/manifests/$pkg.SRCINFO"
+                test -s "/manifests/$pkg.SRCINFO"
+              done
+            '
+          cat manifests/*.SRCINFO
+      # release-hub accepts these files only with this attestation.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: manifests/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        with:
+          name: package-manifests
+          path: manifests
+          if-no-files-found: error
+
   verify-release-assets:
     name: Verify release assets and .deb installs
     runs-on: ubuntu-latest
-    needs: [meta, build, build-deb, knxprod, macos-app]
+    needs: [meta, build, build-deb, knxprod, macos-app, package-manifests]
     if: inputs.scope == 'full'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -877,6 +821,10 @@ jobs:
         with:
           name: knxprod
           path: artifacts/knxprod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
+        with:
+          name: package-manifests
+          path: artifacts/package-manifests
       - name: Collect assets
         run: |
           set -euo pipefail
@@ -884,9 +832,10 @@ jobs:
           find artifacts -type f \( \
             -name "*.tar.gz" -o -name "*.tar.gz.sha256" -o -name "*.tar.gz.spdx.json" -o -name "*.tar.gz.sigstore.json" \
             -o -name "*.zip" -o -name "*.zip.sha256" -o -name "*.zip.spdx.json" -o -name "*.zip.sigstore.json" \
-            -o -name "*.dmg" -o -name "*.dmg.sha256" -o -name "*.dmg.spdx.json" -o -name "*.dmg.sigstore.json" \
+            -o -name "*.dmg" -o -name "*.dmg.sha256" -o -name "*.dmg.spdx.json" -o -name "*.dmg.sigstore.json" -o -name "*.dmg.edsig" \
             -o -name "*.deb" -o -name "*.deb.spdx.json" -o -name "*.deb.sigstore.json" \
             -o -name "*.knxprod" -o -name "*.knxprod.spdx.json" -o -name "*.knxprod.sigstore.json" \
+            -o -name "*.rb" -o -name "*.PKGBUILD" -o -name "*.SRCINFO" \
             \) -exec cp {} release-assets/ \;
           cd release-assets
           # 11 payloads this release ships (4 tar.gz + 1 zip + 1 dmg + 4 deb + 1
@@ -906,6 +855,12 @@ jobs:
           test "$payload_count" -eq 11
           test "$(find . -maxdepth 1 -name '*.spdx.json' | wc -l)" -eq "$payload_count"
           test "$(find . -maxdepth 1 -name '*.sigstore.json' | wc -l)" -eq "$payload_count"
+          # What release-hub publishes from. A missing file would only surface after
+          # the release is public.
+          for pkg in snapdog snapdog-client; do
+            test -s "$pkg.rb"; test -s "$pkg.PKGBUILD"; test -s "$pkg.SRCINFO"
+          done
+          test "$(find . -maxdepth 1 -name '*.dmg.edsig' | wc -l)" -eq 1
           cp ../deploy/docker-compose.yml ./docker-compose.yml
           cp ../deploy/snapdog.env.example ./snapdog.env.example
           sed -i \
@@ -944,6 +899,24 @@ jobs:
           # already proves the files exist, this proves the loop actually
           # walked all of them rather than looping zero times.
           test "$checked" -eq 11
+          for manifest in *.rb *.PKGBUILD *.SRCINFO; do
+            gh attestation verify "$manifest" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          done
+      # With the key that is built into the app. A wrong signing key would publish
+      # an update every installed copy refuses.
+      - name: Verify the Sparkle signature
+        run: |
+          set -euo pipefail
+          key=$(sed -n '/<key>SUPublicEDKey</{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' \
+            "macos-helper/SnapDogServer/SnapDog Server/Info.plist")
+          cd "$RUNNER_TEMP"
+          { printf '302a300506032b6570032100' | xxd -r -p; base64 -d <<< "$key"; } > sparkle.der
+          test "$(stat -c %s sparkle.der)" -eq 44
+          dmg=$(find "$GITHUB_WORKSPACE/release-assets" -name '*.dmg' -print -quit)
+          base64 -d "$dmg.edsig" > dmg.sig
+          openssl pkeyutl -verify -pubin -keyform DER -inkey sparkle.der \
+            -rawin -in "$dmg" -sigfile dmg.sig
       - name: Prove .deb files contain the already-built binaries
         env:
           TAG: ${{ needs.meta.outputs.tag }}
@@ -993,7 +966,7 @@ jobs:
 
   smoke-homebrew:
     name: Smoke-test Homebrew packages
-    needs: [meta, build]
+    needs: [meta, build, package-manifests]
     if: inputs.scope == 'full'
     runs-on: macos-latest
     steps:
@@ -1001,14 +974,19 @@ jobs:
         with:
           name: snapdog-${{ runner.arch == 'ARM64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
           path: artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
+        with:
+          name: package-manifests
+          path: manifests
       - name: Install both formulas from the local, measured artifact
         env:
-          VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
           set -euo pipefail
-          archive=$(find "$PWD/artifacts" -name '*.tar.gz' -print -quit)
-          test -n "$archive"
-          sha=$(shasum -a 256 "$archive" | awk '{print $1}')
+          # The release is still a draft, so the formulas of this release get their
+          # archive from this directory. Nothing else in them changes.
+          public="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/"
+          test -n "$(find artifacts -name 'snapdog-*.tar.gz' -print -quit)"
           # Homebrew requires formulae to live in a tap, even for local archives.
           # A run-specific local tap never changes the public Homebrew tap.
           tap="snapdog-smoke/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -1027,20 +1005,8 @@ jobs:
           trap 'brew untap "$tap"' EXIT
           tap_dir=$(brew --repository "$tap")
           for pkg in snapdog snapdog-client; do
-            case "$pkg" in snapdog) formula=Snapdog;; snapdog-client) formula=SnapdogClient;; esac
-            cat > "${tap_dir}/Formula/${pkg}.rb" <<EOF
-          class ${formula} < Formula
-            version "${VERSION}"
-            url "file://${archive}"
-            sha256 "${sha}"
-            def install
-              bin.install "${pkg}"
-            end
-            test do
-              assert_match version.to_s, shell_output("#{bin}/${pkg} --version")
-            end
-          end
-          EOF
+            sed "s#${public}#file://${PWD}/artifacts/#" "manifests/$pkg.rb" > "${tap_dir}/Formula/${pkg}.rb"
+            test "$(grep -c 'url "file://' "${tap_dir}/Formula/${pkg}.rb")" -eq 2
             brew install --formula "$tap/$pkg"
             brew test "$tap/$pkg"
             brew uninstall "$tap/$pkg"
@@ -1048,46 +1014,27 @@ jobs:
 
   smoke-aur:
     name: Smoke-test AUR packages
-    needs: [meta, build]
+    needs: [meta, build, package-manifests]
     if: inputs.scope == 'full'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
         with:
           name: snapdog-x86_64-unknown-linux-gnu
           path: artifacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
+        with:
+          name: package-manifests
+          path: manifests
       - name: Build and install both PKGBUILDs from the local release artifact
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
-          archive=$(find artifacts -name '*.tar.gz' -print -quit)
-          sha=$(sha256sum "$archive" | awk '{print $1}')
-          # _tag is the full tag suffix (may carry a prerelease identifier);
-          # pkgver is Arch's own package version and may not contain a hyphen.
-          CORE="${VERSION%%-*}"
-          mkdir aur-smoke
-          cp "$archive" aur-smoke/
+          # makepkg takes a source that already lies next to the PKGBUILD, so the
+          # published files are tested unchanged while the release is still a draft.
           for pkg in snapdog snapdog-client; do
-            mkdir "aur-smoke/$pkg"
-            cp "aur/$pkg/PKGBUILD" "aur-smoke/$pkg/"
-            cp "$archive" "aur-smoke/$pkg/snapdog-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-            sed -i "s/^_tag=.*/_tag=${VERSION}/" "aur-smoke/$pkg/PKGBUILD"
-            sed -i "s/^pkgver=.*/pkgver=${CORE}/" "aur-smoke/$pkg/PKGBUILD"
-            sed -i "s/^sha256sums_x86_64=.*/sha256sums_x86_64=('${sha}')/" "aur-smoke/$pkg/PKGBUILD"
-            if [ "$pkg" = snapdog ]; then
-              aux=$(sha256sum snapdog/systemd/snapdog.service snapdog/debian/snapdog.default snapdog/debian/snapdog.toml snapdog/dbus/snapdog.conf | awk '{printf "\047%s\047 ", $1}')
-            else
-              aux=$(sha256sum snapdog-client/systemd/snapdog-client.service snapdog-client/debian/snapdog-client.default snapdog-client/dbus/snapdog-client.conf | awk '{printf "\047%s\047 ", $1}')
-            fi
-            PKGBUILD="aur-smoke/$pkg/PKGBUILD" AUX="$aux" python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-          path = Path(os.environ["PKGBUILD"])
-          text = re.sub(r"sha256sums=\(.*?\)", f"sha256sums=({os.environ['AUX'].strip()})", path.read_text(), flags=re.S)
-          path.write_text(text)
-          PY
+            mkdir -p "aur-smoke/$pkg"
+            cp "manifests/$pkg.PKGBUILD" "aur-smoke/$pkg/PKGBUILD"
+            cp artifacts/snapdog-*.tar.gz "aur-smoke/$pkg/"
           done
           docker run --rm -v "$PWD/aur-smoke:/work" \
             archlinux:base-devel@sha256:fa2d4ce3310ddd90a4208e5168be8ad367da5129af1245f38fd2d803bcbe3239 sh -euxc '
@@ -1148,7 +1095,7 @@ jobs:
 
   publish-release:
     name: Publish verified release (staged)
-    needs: [meta, upload-release-artifacts, docker, updater-image]
+    needs: [meta, preflight, upload-release-artifacts, docker, updater-image]
     # docker/updater-image are gated off entirely for a prerelease/test tag (see
     # their own `if:`); a job with no `if: always()`/`!cancelled()` skips by
     # default when a `needs` entry is skipped, so this has to say explicitly
@@ -1157,6 +1104,7 @@ jobs:
       inputs.scope == 'full'
       && !cancelled()
       && needs.meta.result == 'success'
+      && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped')
       && needs.upload-release-artifacts.result == 'success'
       && (needs.docker.result == 'success' || needs.docker.result == 'skipped')
       && (needs.updater-image.result == 'success' || needs.updater-image.result == 'skipped')
@@ -1174,10 +1122,8 @@ jobs:
           set -euo pipefail
           python3 .github/scripts/release_state.py verify "$GITHUB_REPOSITORY" "$TAG" "$RELEASE_ID" draft > /dev/null
           # Stage 7: become visible, but stay `prerelease` regardless of the tag's
-          # own SemVer shape. The APT archive reads only stable (non-prerelease,
-          # non-draft) releases, so this is what keeps it — and anything else that
-          # honours the same convention — from acting on the release before
-          # `promote` confirms every configured channel actually succeeded. A
+          # own SemVer shape. release-hub reads only stable (non-prerelease,
+          # non-draft) releases, so nothing acts on it before `promote`. A
           # genuine test tag never reaches `promote` (see its `if:`) and its
           # release stays staged forever, which is correct: it was never meant to
           # become the "latest" release or reach a real package channel.
@@ -1185,467 +1131,12 @@ jobs:
             -F draft=false -F prerelease=true > /dev/null
           python3 .github/scripts/release_state.py verify "$GITHUB_REPOSITORY" "$TAG" "$RELEASE_ID" published --expect-prerelease true > /dev/null
 
-  update-appcast:
-    name: Update Sparkle Appcast
-    needs: [meta, macos-app, publish-release, preflight]
-    if: needs.meta.outputs.prerelease == 'false'
-    runs-on: ubuntu-latest
-    # Holds the R2 S3 credentials, which live in the protected environment.
-    environment: release
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
-        with:
-          name: snapdog-macos-app
-          path: artifacts
-      - name: Merge into the existing appcast and upload to R2
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
-          AWS_DEFAULT_REGION: auto
-        run: |
-          set -euo pipefail
-          # S3, not wrangler. The R2 token is scoped with Bucket Item
-          # Read/Write, which govern the S3-compatible API; wrangler's
-          # `r2 object` commands go through the Cloudflare REST API and want
-          # account-level Workers R2 Storage instead, so they were rejected
-          # outright. snapdog-os already writes this same bucket over S3.
-          # A missing/unreadable current appcast is an error: silently replacing it would
-          # discard the other update channel and make recovery harder.
-          aws s3 cp "s3://snapdog-updates/helper/appcast.xml" existing-appcast.xml \
-            --endpoint-url "$AWS_ENDPOINT_URL"
-          test -s existing-appcast.xml
-          python3 macos-helper/merge-appcast.py artifacts/appcast.xml existing-appcast.xml merged-appcast.xml
-          aws s3 cp merged-appcast.xml "s3://snapdog-updates/helper/appcast.xml" \
-            --endpoint-url "$AWS_ENDPOINT_URL" \
-            --content-type "application/xml"
-          # Read it back from R2 rather than trusting the upload's exit code.
-          aws s3 cp "s3://snapdog-updates/helper/appcast.xml" verify-appcast.xml \
-            --endpoint-url "$AWS_ENDPOINT_URL"
-          cmp merged-appcast.xml verify-appcast.xml \
-            || { echo "::error::AC002 the appcast read back from R2 differs from what was uploaded"; exit 1; }
-
-  update-homebrew:
-    name: Update Homebrew Tap
-    needs: [meta, publish-release, verify-release-assets, preflight]
-    if: needs.meta.outputs.prerelease == 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    # The tap credentials live in the protected environment, not as a repository
-    # secret every workflow can read.
-    environment: release
-    env:
-      TAP_REPO: SnapDogRocks/homebrew-tap
-      VERSION: ${{ needs.meta.outputs.version }}
-      TAG: ${{ needs.meta.outputs.tag }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
-        with:
-          name: verified-release-assets
-          path: artifacts
-
-      - name: Split the tap coordinates
-        id: tap
-        run: |
-          set -euo pipefail
-          echo "owner=${TAP_REPO%%/*}" >> "$GITHUB_OUTPUT"
-          echo "repo=${TAP_REPO##*/}" >> "$GITHUB_OUTPUT"
-
-      # An installation token lives one hour. Opening the pull request fits
-      # inside that; waiting for the tap's qualification afterwards may not, so
-      # the merge mints a second one rather than stretching this one.
-      - name: Mint a tap token for the pull request
-        id: token-open
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: ${{ steps.tap.outputs.owner }}
-          repositories: ${{ steps.tap.outputs.repo }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-
-      - name: Verify the token and measure the identity the tap will see
-        id: bot
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          APP_SLUG: ${{ steps.token-open.outputs.app-slug }}
-        run: |
-          set -euo pipefail
-          mapfile -t reach < <(gh api /installation/repositories \
-            --jq '.repositories[].full_name' | sort)
-          printf 'the token reaches: %s\n' "${reach[*]:-nothing}"
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "$TAP_REPO" ]]; then
-            echo "::error::TAP001 the tap token reaches ${#reach[@]} repositories, expected only ${TAP_REPO}"
-            exit 1
-          fi
-          # The bot's own public user record. An installation token has no
-          # personal user behind it, so /user would answer about nobody.
-          login="${APP_SLUG}[bot]"
-          id=$(gh api "/users/${login}" --jq .id)
-          if [[ -z "$id" || "$id" == null ]]; then
-            echo "::error::TAP002 no public user record for ${login}"
-            exit 1
-          fi
-          echo "login=$login" >> "$GITHUB_OUTPUT"
-          echo "email=${id}+${login}@users.noreply.github.com" >> "$GITHUB_OUTPUT"
-
-      - name: Open a formula update pull request
-        id: update
-        shell: bash
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          TAP_TOKEN: ${{ steps.token-open.outputs.token }}
-          BOT_LOGIN: ${{ steps.bot.outputs.login }}
-          BOT_EMAIL: ${{ steps.bot.outputs.email }}
-        run: |
-          set -euo pipefail
-          # Both formulas install from the same macOS archive per architecture;
-          # the release builds one darwin tarball that carries both binaries.
-          x64=$(sha256sum "artifacts/snapdog-${TAG}-x86_64-apple-darwin.tar.gz" | cut -d' ' -f1)
-          arm=$(sha256sum "artifacts/snapdog-${TAG}-aarch64-apple-darwin.tar.gz" | cut -d' ' -f1)
-
-          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" \
-            "$RUNNER_TEMP/tap"
-          cd "$RUNNER_TEMP/tap"
-
-          # Never walk a release backwards. The formulas carry no explicit
-          # `version` line, because `brew audit --strict` rejects one that
-          # repeats what Homebrew scans from the URL, so the published version is
-          # read from that URL exactly as Homebrew reads it.
-          if [[ -f Formula/snapdog.rb ]]; then
-            current=$(sed -nE 's#.*/releases/download/v([^/]+)/.*#\1#p' Formula/snapdog.rb | sort -u)
-            if [[ $(printf '%s\n' "$current" | grep -c .) -ne 1 ]]; then
-              echo "::error::TAP003 could not read one version from the published formula"
-              exit 1
-            fi
-            newest=$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -1)
-            if [[ "$current" == "$VERSION" || "$newest" == "$current" ]]; then
-              echo "the tap already carries ${current}; leaving it alone"
-              echo 'pr=' >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-
-          install -d Formula
-          write_formula() {
-            local file=$1 klass=$2 binary=$3 description=$4
-            cat > "Formula/${file}" <<EOF
-          class ${klass} < Formula
-            desc "${description}"
-            homepage "https://github.com/SnapDogRocks/snapdog"
-            license "GPL-3.0-only"
-
-            on_macos do
-              if Hardware::CPU.intel?
-                url "https://github.com/SnapDogRocks/snapdog/releases/download/${TAG}/snapdog-${TAG}-x86_64-apple-darwin.tar.gz"
-                sha256 "${x64}"
-              else
-                url "https://github.com/SnapDogRocks/snapdog/releases/download/${TAG}/snapdog-${TAG}-aarch64-apple-darwin.tar.gz"
-                sha256 "${arm}"
-              end
-            end
-
-            def install
-              bin.install "${binary}"
-            end
-
-            test do
-              assert_match version.to_s, shell_output("#{bin}/${binary} --version")
-            end
-          end
-          EOF
-          }
-          write_formula snapdog.rb Snapdog snapdog \
-            "Multi-zone audio controller with AirPlay, Snapcast, MQTT, and KNX"
-          write_formula snapdog-client.rb SnapdogClient snapdog-client \
-            "SnapDog multiroom audio client"
-
-          if git diff --quiet -- Formula; then
-            echo "the formulas are already current at ${VERSION}"
-            echo 'pr=' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          branch="release/snapdog-${VERSION}-${GITHUB_RUN_ID}"
-          # Recorded before the push, so the cleanup step below can remove the
-          # branch even when this step dies part way through.
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          git switch -c "$branch"
-          git config user.name "$BOT_LOGIN"
-          git config user.email "$BOT_EMAIL"
-          git add Formula/snapdog.rb Formula/snapdog-client.rb
-          git commit -m "snapdog ${VERSION}"
-          git push -u origin "$branch"
-          pr=$(gh pr create --repo "$TAP_REPO" --base main --head "$branch" \
-            --title "snapdog ${VERSION}" \
-            --body "Automated update from the verified ${TAG} release assets. The formulas are merged only after every tap qualification lane passes.")
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          # Recorded so the merge step can prove nothing was pushed onto the
-          # branch while the qualification ran.
-          echo "head=$(gh pr view "$pr" --repo "$TAP_REPO" --json headRefOid --jq .headRefOid)" \
-            >> "$GITHUB_OUTPUT"
-
-      # A branch pushed without a pull request is unreachable and, because the
-      # branch name carries the run id, blocks a re-run of this very job.
-      - name: Remove an orphaned branch from the tap
-        if: failure() && steps.update.outputs.branch != '' && steps.update.outputs.pr == ''
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          BRANCH: ${{ steps.update.outputs.branch }}
-        run: gh api -X DELETE "repos/${TAP_REPO}/git/refs/heads/${BRANCH}"
-
-      - name: Require tap qualification
-        if: steps.update.outputs.pr != ''
-        env:
-          GH_TOKEN: ${{ steps.token-open.outputs.token }}
-          PR: ${{ steps.update.outputs.pr }}
-        run: |
-          set -euo pipefail
-          # `gh pr checks --watch` errors out when no check has been registered
-          # yet, which races the tap workflow starting. So wait until one is
-          # registered, and count them: the exit status of `gh pr checks` cannot
-          # tell "none registered" from "registered and still running" (it is
-          # non-zero for both, 8 for pending). The second case is the normal one
-          # while the slowest lane, the Intel macOS runner, runs for minutes;
-          # taking it for the first failed release 0.29.0 thirteen seconds before
-          # that lane finished. A failed API call counts as none and is retried.
-          for attempt in {1..18}; do
-            registered=$(gh pr view "$PR" --repo "$TAP_REPO" \
-              --json statusCheckRollup --jq '.statusCheckRollup | length' 2>/dev/null) \
-              || registered=0
-            [[ "$registered" =~ ^[0-9]+$ && "$registered" -gt 0 ]] && break
-            if [[ "$attempt" == 18 ]]; then
-              echo "::error::TAP004 the tap reported no checks for $PR"
-              exit 1
-            fi
-            sleep 10
-          done
-          # Bounded well inside the token's hour, so a stalled tap lane fails
-          # here with a clear message instead of on an expired credential.
-          timeout 45m gh pr checks "$PR" --repo "$TAP_REPO" \
-            --watch --fail-fast --interval 20
-
-      # The wait above may have consumed most of the first token's life, so the
-      # merge uses a fresh one. Minted unconditionally: with an `if:` here the
-      # read-back below would need a fallback expression, and a credential whose
-      # origin only a reader can resolve is not a demonstrated origin.
-      - name: Mint a tap token for the merge
-        id: token-merge
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: ${{ steps.tap.outputs.owner }}
-          repositories: ${{ steps.tap.outputs.repo }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-checks: read
-          permission-statuses: read
-
-      - name: Recheck the head and the guard, then merge
-        if: steps.update.outputs.pr != ''
-        env:
-          GH_TOKEN: ${{ steps.token-merge.outputs.token }}
-          PR: ${{ steps.update.outputs.pr }}
-          EXPECTED_HEAD: ${{ steps.update.outputs.head }}
-        run: |
-          set -euo pipefail
-          head=$(gh pr view "$PR" --repo "$TAP_REPO" --json headRefOid --jq .headRefOid)
-          if [[ "$head" != "$EXPECTED_HEAD" ]]; then
-            echo "::error::TAP005 the pull request head moved from ${EXPECTED_HEAD} to ${head} during qualification"
-            exit 1
-          fi
-          # The qualification proved the checks on this head. Merging is only
-          # safe while the tap still enforces them. GitHub guards a branch either
-          # through a ruleset or through classic branch protection, and the rules
-          # endpoint reports only the first; the branch endpoint answers for both
-          # and returns 200 whether or not the branch is guarded.
-          branch=$(gh api "repos/${TAP_REPO}/branches/main")
-          if [[ "$(printf '%s' "$branch" | jq -r '.protected')" != "true" ]]; then
-            echo "::error::TAP006 main of ${TAP_REPO} is not protected; refusing to merge into an unguarded branch"
-            exit 1
-          fi
-          gh pr merge "$PR" --repo "$TAP_REPO" --squash --delete-branch
-
-      - name: Verify the formulas now on protected main
-        if: steps.update.outputs.pr != ''
-        env:
-          GH_TOKEN: ${{ steps.token-merge.outputs.token }}
-        run: |
-          set -euo pipefail
-          for formula in snapdog snapdog-client; do
-            published=$(gh api "repos/${TAP_REPO}/contents/Formula/${formula}.rb?ref=main" \
-              --jq .content | base64 --decode)
-            if ! printf '%s' "$published" | grep -Fq "releases/download/${TAG}/"; then
-              echo "::error::TAP007 ${formula}.rb on main does not point at ${TAG}"
-              exit 1
-            fi
-          done
-          printf 'the tap now serves snapdog %s\n' "$VERSION"
-
-  publish-aur:
-    name: AUR (${{ matrix.pkg }})
-    needs: [meta, publish-release, verify-release-assets, preflight]
-    if: needs.meta.outputs.prerelease == 'false'
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - pkg: snapdog
-            pkgbuild: aur/snapdog/PKGBUILD
-          - pkg: snapdog-client
-            pkgbuild: aur/snapdog-client/PKGBUILD
-    # Holds AUR_SSH_PRIVATE_KEY, which lives in the protected environment.
-    environment: release
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
-        with:
-          name: verified-release-assets
-          path: artifacts
-      - name: Update PKGBUILD version
-        run: |
-          set -euo pipefail
-          VERSION=${{ needs.meta.outputs.version }}
-          TAG=${{ needs.meta.outputs.tag }}
-          # pkgver is Arch's own package version and may not carry a hyphen or a
-          # prerelease suffix; _tag keeps the full published tag (release core,
-          # optionally with a suffix such as "-test1") that the source URLs and
-          # the package() extraction directory are actually built from.
-          CORE="${VERSION%%-*}"
-          X64_SHA=$(sha256sum "artifacts/snapdog-${TAG}-x86_64-unknown-linux-gnu.tar.gz" | awk '{print $1}')
-          ARM_SHA=$(sha256sum "artifacts/snapdog-${TAG}-aarch64-unknown-linux-gnu.tar.gz" | awk '{print $1}')
-          sed -i "s/^_tag=.*/_tag=${VERSION}/" ${{ matrix.pkgbuild }}
-          sed -i "s/^pkgver=.*/pkgver=${CORE}/" ${{ matrix.pkgbuild }}
-          sed -i "s/^pkgrel=.*/pkgrel=1/" ${{ matrix.pkgbuild }}
-          sed -i "s/^sha256sums_x86_64=.*/sha256sums_x86_64=('${X64_SHA}')/" ${{ matrix.pkgbuild }}
-          sed -i "s/^sha256sums_aarch64=.*/sha256sums_aarch64=('${ARM_SHA}')/" ${{ matrix.pkgbuild }}
-          if [ "${{ matrix.pkg }}" = snapdog ]; then
-            aux=$(sha256sum snapdog/systemd/snapdog.service snapdog/debian/snapdog.default snapdog/debian/snapdog.toml snapdog/dbus/snapdog.conf | awk '{printf "\047%s\047 ", $1}')
-          else
-            aux=$(sha256sum snapdog-client/systemd/snapdog-client.service snapdog-client/debian/snapdog-client.default snapdog-client/dbus/snapdog-client.conf | awk '{printf "\047%s\047 ", $1}')
-          fi
-          PKGBUILD="${{ matrix.pkgbuild }}" AUX="$aux" python3 - <<'PY'
-          import os, re
-          from pathlib import Path
-          path = Path(os.environ["PKGBUILD"])
-          text = re.sub(r"sha256sums=\(.*?\)", f"sha256sums=({os.environ['AUX'].strip()})", path.read_text(), flags=re.S)
-          path.write_text(text)
-          PY
-
-      # channels.md: ".SRCINFO" is generated through makepkg in a digest-pinned
-      # container, never maintained by hand. The PKGBUILD build-check itself
-      # (channels.md's other requirement here) already happened in smoke-aur,
-      # earlier in this same run, against this exact release's artifacts —
-      # doing it again here would only duplicate that.
-      - name: Generate .SRCINFO in a container
-        run: |
-          set -euo pipefail
-          dir=$(dirname "${{ matrix.pkgbuild }}")
-          docker run --rm -v "$PWD/$dir:/pkg" -w /pkg \
-            archlinux:base-devel@sha256:fa2d4ce3310ddd90a4208e5168be8ad367da5129af1245f38fd2d803bcbe3239 \
-            bash -euc '
-              useradd -m builder
-              chown -R builder:builder /pkg
-              su builder -c "makepkg --printsrcinfo" > .SRCINFO
-              chown builder:builder .SRCINFO
-            '
-          test -s "$dir/.SRCINFO" || { echo "::error::AUR001 makepkg produced an empty .SRCINFO for ${{ matrix.pkg }}"; exit 1; }
-
-      - name: Configure SSH for the AUR git remote
-        env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          AUR_SSH_KNOWN_HOSTS: ${{ vars.AUR_SSH_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          install -d -m 700 "$RUNNER_TEMP/aur-ssh"
-          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/aur-ssh/key"
-          chmod 600 "$RUNNER_TEMP/aur-ssh/key"
-          printf '%s\n' "$AUR_SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/aur-ssh/known_hosts"
-          chmod 600 "$RUNNER_TEMP/aur-ssh/known_hosts"
-          {
-            echo "Host aur.archlinux.org"
-            echo "  User aur"
-            echo "  IdentityFile $RUNNER_TEMP/aur-ssh/key"
-            echo "  IdentitiesOnly yes"
-            echo "  StrictHostKeyChecking yes"
-            echo "  UserKnownHostsFile $RUNNER_TEMP/aur-ssh/known_hosts"
-          } >> "$RUNNER_TEMP/aur-ssh/config"
-          chmod 600 "$RUNNER_TEMP/aur-ssh/config"
-          echo "GIT_SSH_COMMAND=ssh -F $RUNNER_TEMP/aur-ssh/config" >> "$GITHUB_ENV"
-
-      - name: Publish to AUR
-        env:
-          PKG: ${{ matrix.pkg }}
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          dir=$(dirname "${{ matrix.pkgbuild }}")
-          clone="$RUNNER_TEMP/aur-${PKG}"
-          git clone "ssh://aur@aur.archlinux.org/${PKG}.git" "$clone"
-          cp "$dir/PKGBUILD" "$dir/.SRCINFO" "$clone/"
-          cd "$clone"
-          git config user.name metaneutrons
-          git config user.email aur@metaneutrons.github.io
-          git add PKGBUILD .SRCINFO
-          if git diff --cached --quiet; then
-            echo "AUR package ${PKG} unchanged, nothing to commit"
-          else
-            git commit -m "Update to ${VERSION}"
-            git push origin HEAD:master
-          fi
-
-      # The push (or no-op) above is trusted only once read back independently:
-      # a fresh, empty clone of the public AUR repository, compared byte for
-      # byte against the files just qualified above (channels.md).
-      - name: Read the published AUR files back and compare byte for byte
-        env:
-          PKG: ${{ matrix.pkg }}
-        run: |
-          set -euo pipefail
-          dir=$(dirname "${{ matrix.pkgbuild }}")
-          verify="$RUNNER_TEMP/aur-verify-${PKG}"
-          rm -rf "$verify"
-          git clone "ssh://aur@aur.archlinux.org/${PKG}.git" "$verify"
-          cmp "$dir/PKGBUILD" "$verify/PKGBUILD" \
-            || { echo "::error::AUR003 published PKGBUILD for ${PKG} differs from the qualified file"; exit 1; }
-          cmp "$dir/.SRCINFO" "$verify/.SRCINFO" \
-            || { echo "::error::AUR004 published .SRCINFO for ${PKG} differs from the qualified file"; exit 1; }
-
-      # The RPC index lags behind the git push; channels.md measured five
-      # minutes too short and twenty minutes sufficient — poll for 20 with a
-      # hard abort, never a warning, since an invisible package is a real
-      # finding and only a slow one.
-      - name: Verify the version is visible through the AUR RPC
-        env:
-          PKG: ${{ matrix.pkg }}
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          expected="${VERSION%%-*}-1"
-          for _ in $(seq 1 40); do
-            actual=$(curl -fsS "https://aur.archlinux.org/rpc/v5/info/${PKG}" | jq -r '.results[0].Version // empty')
-            if [[ "$actual" == "$expected" ]]; then
-              echo "AUR RPC reports ${PKG} at ${actual}"
-              exit 0
-            fi
-            sleep 30
-          done
-          echo "::error::AUR005 AUR RPC never reported ${PKG} at ${expected} (last seen: ${actual:-<empty>}) after 20 minutes"
-          exit 1
-
   promote:
     name: Promote the staged release to latest
-    # Every real, live-user-facing channel this release ships through. Docker
-    # and updater-image are not listed directly: they already had to succeed
-    # (or be skipped for a prerelease/test tag) before publish-release ran, and
-    # everything here already depends on publish-release, so their outcome is
-    # covered transitively.
-    needs: [meta, update-homebrew, publish-aur, update-appcast]
+    # Before the package channels: release-hub publishes stable releases only. All
+    # that can fail here was tested before the release became visible, and a failed
+    # channel can be requested again without a new release.
+    needs: [meta, publish-release]
     if: needs.meta.outputs.prerelease == 'false' && inputs.scope == 'full'
     runs-on: ubuntu-latest
     permissions:
@@ -1798,147 +1289,38 @@ jobs:
             snapdog-client --version
           '
 
-  archive-dispatch:
-    name: Hand the release to the APT archive
-    # Deliberately after `promote`, not `publish-release`: the archive only reads
-    # stable (non-prerelease) releases, so dispatching any earlier asks for a
-    # release that cannot exist yet (AR170) and can never succeed. This job's
-    # own `if:` is redundant with `promote` skipping for a prerelease/test tag —
-    # kept explicit anyway per the same defensive style used throughout this
-    # file, rather than relying only on skip-propagation from `needs`.
-    needs: [meta, promote, smoke-apt]
+  channels:
+    name: Publish to ${{ matrix.channel }} (${{ matrix.project }})
+    # release-hub takes the files from the stable release, checks their
+    # attestation, publishes them and reads the public result back. Repeating a
+    # request is harmless.
+    needs: [meta, promote]
     if: needs.meta.outputs.prerelease == 'false'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Requests of one channel run one after the other in the hub, and the tap
+    # qualifies each formula for up to 50 minutes.
+    timeout-minutes: 240
     environment: release
-    env:
-      ARCHIVE_REPO: metaneutrons/release-hub
-      # Two different names for the same archive, and the dispatch takes the
-      # first: `domain` is a choice input listing the manifest directories under
-      # domains/, while the host only appears inside that manifest and in the
-      # public URL. Passing the host is rejected with HTTP 422 before any run
-      # starts.
-      ARCHIVE_DOMAIN: snapdog.cc
-      ARCHIVE_HOST: deb.snapdog.cc
-      ARCHIVE_PROJECT: snapdog
-      VERSION: ${{ needs.meta.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { channel: apt, project: snapdog }
+          - { channel: homebrew, project: snapdog }
+          - { channel: homebrew, project: snapdog-client }
+          - { channel: aur, project: snapdog }
+          - { channel: aur, project: snapdog-client }
+          - { channel: sparkle, project: snapdog }
     steps:
-      - name: Mint a token for the archive alone
-        id: token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: metaneutrons/release-hub/request@e1f3061ad37c4092c01c429bcf90b8aaae011128 # 2026-12-31, main
         with:
+          channel: ${{ matrix.channel }}
+          project: ${{ matrix.project }}
+          tag: ${{ needs.meta.outputs.tag }}
+          # For APT only: this project has an archive of its own, deb.snapdog.cc.
+          domain: snapdog.cc
           client-id: ${{ vars.ARCHIVE_DISPATCH_CLIENT_ID }}
           private-key: ${{ secrets.ARCHIVE_DISPATCH_PRIVATE_KEY }}
-          owner: metaneutrons
-          repositories: release-hub
-          permission-actions: write
-          permission-contents: read
-
-      - name: Verify the token reaches the archive and nothing else
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: |
-          set -euo pipefail
-          mapfile -t reach < <(gh api /installation/repositories \
-            --jq '.repositories[].full_name' | sort)
-          printf 'the token reaches: %s\n' "${reach[*]:-nothing}"
-          if [[ ${#reach[@]} -ne 1 || "${reach[0]}" != "$ARCHIVE_REPO" ]]; then
-            echo "::error::APT9001 the dispatch token reaches ${#reach[@]} repositories, expected only ${ARCHIVE_REPO}"
-            exit 1
-          fi
-
-      - name: Knock, and observe the run it starts
-        id: knock
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: |
-          set -euo pipefail
-          branch=$(gh api "repos/${ARCHIVE_REPO}" --jq .default_branch)
-          before=$(gh run list --repo "$ARCHIVE_REPO" --workflow=publish.yml \
-            --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-          gh workflow run publish.yml --repo "$ARCHIVE_REPO" --ref "$branch" \
-            -f domain="$ARCHIVE_DOMAIN" -f project="$ARCHIVE_PROJECT"
-          # Never correlate by simply taking the newest run: another domain may
-          # publish at the same moment. Wait for an id that did not exist before
-          # the knock and hold on to exactly that one.
-          run_id=0
-          for _ in {1..24}; do
-            sleep 5
-            candidate=$(gh run list --repo "$ARCHIVE_REPO" --workflow=publish.yml \
-              --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-            if [[ "$candidate" != "$before" ]]; then run_id="$candidate"; break; fi
-          done
-          if [[ "$run_id" == 0 ]]; then
-            echo "::error::APT9002 the dispatch produced no run within 120s"
-            exit 1
-          fi
-          printf 'archive run %s\n' "$run_id"
-          gh run watch "$run_id" --repo "$ARCHIVE_REPO" --exit-status --interval 20
-
-      # A green archive run is not proof that the archive serves this version.
-      # Take the route a client with Acquire-By-Hash takes: InRelease is the
-      # commit point and is served uncached, the Packages index behind it is
-      # content addressed and therefore cannot go stale. Polling
-      # binary-<arch>/Packages.gz instead reads a mutable path that a CDN caches.
-      - name: Verify what the archive serves, along the client's path
-        run: |
-          set -euo pipefail
-          base="https://${ARCHIVE_HOST}"
-          curl --fail --silent --show-error --location \
-            "${base}/dists/rolling/InRelease" -o "$RUNNER_TEMP/InRelease"
-          for arch in amd64 arm64; do
-            want="main/binary-${arch}/Packages.gz"
-            digest=$(ARCH_PATH="$want" python3 - "$RUNNER_TEMP/InRelease" <<'PY'
-          import re, sys, os
-          want = os.environ["ARCH_PATH"]
-          # The block ends at the first unindented line. A terminator of
-          # ^[A-Za-z-]+: misses SHA512: and SHA256:, because the class has no
-          # digits, and every later section is then read as part of this one.
-          field = re.compile(r"^[A-Za-z][A-Za-z0-9-]*:")
-          inside = False
-          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
-              if field.match(line):
-                  inside = line.startswith("SHA512:")
-                  continue
-              if not inside or not line.startswith(" "):
-                  continue
-              parts = line.split()
-              if len(parts) == 3 and parts[2] == want:
-                  print(parts[0])
-                  break
-          PY
-          )
-            if [[ -z "$digest" ]]; then
-              echo "::error::APT9003 InRelease carries no SHA512 entry for ${want}"
-              exit 1
-            fi
-            # apt asks for SHA512 first. Asking for it too turns a silent
-            # fallback to a weaker digest into a failed release job. Two by-hash
-            # directories exist and they are not interchangeable: dists/<suite>/by-hash
-            # carries the archive state, the package indices live under the
-            # component and architecture.
-            curl --fail --silent --show-error --location \
-              "${base}/dists/rolling/main/binary-${arch}/by-hash/SHA512/${digest}" \
-              -o "$RUNNER_TEMP/Packages.gz"
-            measured=$(sha512sum "$RUNNER_TEMP/Packages.gz" | cut -d' ' -f1)
-            if [[ "$measured" != "$digest" ]]; then
-              echo "::error::APT9004 by-hash object for ${want} does not match its own name"
-              exit 1
-            fi
-            # Content addressing says what the object should be, not what the
-            # archive put there, hence the comparison above before this one.
-            # Both packages of this release have to be in the index; checking one
-            # would pass while the other silently never arrived.
-            for package in snapdog snapdog-client; do
-              if ! gzip -dc "$RUNNER_TEMP/Packages.gz" | awk -v p="$package" -v v="${VERSION}-1" '
-                   /^Package: /{pkg=$2; ver=""} /^Version: /{ver=$2}
-                   pkg==p && ver==v {found=1} END{exit !found}'; then
-                echo "::error::APT9005 the ${arch} index does not carry ${package} ${VERSION}-1"
-                exit 1
-              fi
-              printf 'the %s index carries %s %s-1\n' "$arch" "$package" "$VERSION"
-            done
-          done
 
   docker:
     name: Docker ${{ matrix.image }}
@@ -2168,7 +1550,7 @@ jobs:
           printf '# Remote SnapDog release artifact (shared with snapdog-client).\nsha256  %s  %s\n' "$HASH" "$FILE" \
             > buildroot/package/snapdog-server/snapdog-server.hash
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.0.0
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.0.0
         with:
           token: ${{ secrets.SNAPDOG_OS_PAT }}
           # `fix(deps)` (NOT `chore(deps)`): release-please only cuts a release for
