@@ -441,6 +441,9 @@ mod crypto_provider_tests {
         super::install_crypto_provider();
         // Panics with "Could not automatically determine the process-level CryptoProvider"
         // if no default is installed.
+        // rustls deprecates this builder in favour of an explicit provider, but the TLS
+        // path of axum-server still calls it, so it is exactly what has to work.
+        #[allow(deprecated)]
         let _ = rustls::ServerConfig::builder();
     }
 }
