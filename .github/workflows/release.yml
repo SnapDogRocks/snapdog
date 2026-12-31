@@ -376,7 +376,7 @@ jobs:
       fail-fast: false
       matrix:
         # The Linux entries always; macOS and Windows only for a full release.
-        include: ${{ fromJSON(format('[{0}{1}]', '{"target":"x86_64-unknown-linux-gnu","os":"ubuntu-latest","container":"rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea"},{"target":"aarch64-unknown-linux-gnu","os":"ubuntu-24.04-arm","container":"rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea"}', inputs.scope != 'server-image' && ',{"target":"x86_64-apple-darwin","os":"macos-latest","container":""},{"target":"aarch64-apple-darwin","os":"macos-latest","container":""},{"target":"x86_64-pc-windows-msvc","os":"windows-2025","container":""}' || '')) }}
+        include: ${{ fromJSON(format('[{0}{1}]', '{"target":"x86_64-unknown-linux-gnu","os":"ubuntu-latest","container":"rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d"},{"target":"aarch64-unknown-linux-gnu","os":"ubuntu-24.04-arm","container":"rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d"}', inputs.scope != 'server-image' && ',{"target":"x86_64-apple-darwin","os":"macos-latest","container":""},{"target":"aarch64-apple-darwin","os":"macos-latest","container":""},{"target":"x86_64-pc-windows-msvc","os":"windows-2025","container":""}' || '')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.0
       # The bookworm container ships the rust-toolchain.toml version; only the
