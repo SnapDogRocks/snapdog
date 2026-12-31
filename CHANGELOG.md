@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.38.2](https://github.com/SnapDogRocks/snapdog/compare/v0.38.1...v0.38.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update zbus and zvariant for RUSTSEC-2026-0741 ([#676](https://github.com/SnapDogRocks/snapdog/issues/676)) ([332b36c](https://github.com/SnapDogRocks/snapdog/commit/332b36c1349bc3e48669e1d772e35c0107c5e35f))
+* **deps:** update zbus for RUSTSEC-2026-0724 ([#670](https://github.com/SnapDogRocks/snapdog/issues/670)) ([e239750](https://github.com/SnapDogRocks/snapdog/commit/e239750afe23da8a39fe0d791ec70d80451c3b2a))
+
 ## [0.38.1](https://github.com/SnapDogRocks/snapdog/compare/v0.38.0...v0.38.1) (2026-12-26)
 
 
