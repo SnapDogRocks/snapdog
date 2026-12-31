@@ -36,17 +36,25 @@ merge.
    repository, both Homebrew formulae and both AUR packages. The `.deb` payloads
    are byte-compared with the original build output. The notarized DMG, archives,
    package files and KNX database are collected and hashed.
-   Homebrew uses a run-specific local tap with measured archive checksums and
-   verifies the installed version of both packages; loose `.rb` files are not
-   supported. The tap is removed after testing, without changing the public tap.
-   Asset collection downloads only `snapdog-*`, `deb-*` and `knxprod` artifacts.
+   `.github/scripts/package-manifests.sh` writes the formulas and PKGBUILDs from
+   the measured archives, makepkg writes `.SRCINFO`. The smoke tests install these
+   very files, Homebrew from a run-specific local tap, and they are attested.
+   Asset collection downloads only `snapdog-*`, `deb-*`, `knxprod` and
+   `package-manifests` artifacts.
    The signed APT repository (including historical `.deb` files), build records
    and caches must not enter the release asset set.
 5. Only after every verification succeeds are assets uploaded to the draft.
    Uploads never use `--clobber`. A clean download is compared byte-for-byte with
    the verified asset set.
-6. The draft is published. Only then may APT, AUR, Homebrew, Sparkle, GHCR and the
-   snapdog-os update PR be changed.
+6. The draft is published as a prerelease and then promoted to the latest release.
+   Only then may the floating GHCR tags and the snapdog-os update PR be changed.
+7. The `channels` job asks [release-hub](https://github.com/metaneutrons/release-hub)
+   to publish the release to APT, Homebrew, the AUR and Sparkle, and waits. The hub
+   accepts stable releases only, checks that this workflow built the files from the
+   tagged commit, publishes them and reads the public result back.
+
+This repository holds no credential for a package channel. It holds the key that
+signs macOS updates; the hub knows only the public half and cannot sign one.
 
 There is deliberately no `push: tags` or `release: published` trigger on the
 release workflow. Adding either creates a second build and races publication.
@@ -70,10 +78,9 @@ docker build --target binary -t snapdog-binary-test .
   release PR, tag, draft and the single workflow dispatch. The app installation
   must have `contents: write`, `pull_requests: write` and `actions: write`;
   permission increases must also be approved on the organization installation.
-- `APT_SIGNING_KEY`: ASCII-armored private key for APT metadata.
-- `APT_SIGNING_KEY_FINGERPRINT`: full 40-hex fingerprint. The workflow compares it
-  to the imported secret key before signing.
-- Existing Apple, Sparkle, AUR, Homebrew, Cloudflare, ETS and snapdog-os secrets.
+- `ARCHIVE_DISPATCH_CLIENT_ID` (variable) and `ARCHIVE_DISPATCH_PRIVATE_KEY`: the App
+  that may start workflows in release-hub, and nothing else.
+- The Apple, Sparkle, ETS and snapdog-os secrets.
   The ETS key is mandatory for a release; an unsigned `.knxprod` is rejected.
 
 The metadata job has job-local `contents: write` because draft listings require
@@ -81,20 +88,16 @@ push access, although its resolver only performs reads. Publication checks the
 same release ID, tag, draft state and presence of assets before publishing by ID,
 then reads that ID again to confirm publication.
 
-The current APT signing fingerprint is:
-
-```text
-E4AA C210 C8C2 1377 554D  BDE4 0623 E5F3 B437 9FC7
-```
-
-The administrative backup is outside the repository at
-`~/.config/snapdog-release/`. Never commit the private key. Key rotation requires
-publishing the new public key and fingerprint through an authenticated channel
-before changing the two secrets.
+The key that signs `deb.snapdog.cc` belongs to release-hub, which also documents its
+rotation.
 
 ## Failure and recovery
 
-A failed run leaves an unpublished draft. It never changes package channels. Do
+A failed channel does not affect the release. Re-run the failed `channels` job, or
+start the hub's workflow for that project and tag; repeating a request is harmless.
+
+A run that fails earlier leaves an unpublished draft. It never changes package
+channels. Do
 not overwrite or retag an existing release. Diagnose the failed gate, then delete
 only the incomplete draft assets through the GitHub UI before manually dispatching
 `release.yml` at the existing tag. The workflow refuses a retry while any asset is
