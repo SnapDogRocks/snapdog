@@ -5286,7 +5286,7 @@ dependencies = [
 
 [[package]]
 name = "snapdog"
-version = "0.38.1"
+version = "0.38.2"
 dependencies = [
  "anyhow",
  "assert-json-diff",
@@ -5356,7 +5356,7 @@ dependencies = [
 
 [[package]]
 name = "snapdog-client"
-version = "0.38.1"
+version = "0.38.2"
 dependencies = [
  "alsa",
  "anyhow",
