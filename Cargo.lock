@@ -5222,9 +5222,9 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "snapcast-client"
-version = "0.18.0"
+version = "0.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7637b5f1918402d2deaee98aa792798887501805082cf59503144107c57ccd73"
+checksum = "d6e8a7933b6d0c2abf9c2cce52ac62cca3a2c225e3afb1c4d15188784361919f"
 dependencies = [
  "anyhow",
  "chacha20poly1305",
@@ -5239,7 +5239,7 @@ dependencies = [
  "rustls-native-certs",
  "serde",
  "sha2 0.10.9",
- "snapcast-proto",
+ "snapcast-proto 0.19.1",
  "symphonia 0.5.5",
  "tokio",
  "tokio-rustls",
@@ -5252,6 +5252,19 @@ name = "snapcast-proto"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87aa0b938f9791ca63d864930ec95751514e5c4a9e7f7f3f8c9a40d4f9c65aa7"
+dependencies = [
+ "byteorder",
+ "libc",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "snapcast-proto"
+version = "0.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b4655e43b6a6032e9284bdfa06c082b1ed6e5351f9188d6662f0b48d7dee6dd"
 dependencies = [
  "byteorder",
  "libc",
@@ -5276,7 +5289,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "snapcast-proto",
+ "snapcast-proto 0.18.0",
  "socket2 0.5.10",
  "subtle",
  "tokio",
@@ -5326,7 +5339,7 @@ dependencies = [
  "serde_ignored",
  "serde_json",
  "shairplay",
- "snapcast-proto",
+ "snapcast-proto 0.18.0",
  "snapcast-server",
  "snapdog-common",
  "snapdog-testkit",
@@ -5370,7 +5383,7 @@ dependencies = [
  "sd-notify",
  "serde_json",
  "snapcast-client",
- "snapcast-proto",
+ "snapcast-proto 0.18.0",
  "snapdog-common",
  "tokio",
  "tracing",
