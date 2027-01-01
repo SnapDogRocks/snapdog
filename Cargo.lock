@@ -2753,21 +2753,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "knx-rs-core"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b7760ea77241d3e8d38f3d9541d2d082685a7fae0bc5aed01ef098c687b2ab8"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "knx-rs-device"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e251004fb216917ac5f793b9a70e1e792bdeaf661f03a24677b8ebbd62430444"
 dependencies = [
- "knx-rs-core",
+ "knx-rs-core 0.14.0",
 ]
 
 [[package]]
 name = "knx-rs-ip"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad96dfc57b9694ca7318f43af72f5d5120a3c655a3646844b2eac0d8ef1c6f90"
+checksum = "86862edfe230ba026c3d28d84097746c741b4a78214142bd96552db58065c46a"
 dependencies = [
- "knx-rs-core",
+ "knx-rs-core 0.15.0",
  "socket2 0.6.7",
  "thiserror 2.0.21",
  "tokio",
@@ -5303,7 +5312,7 @@ dependencies = [
  "gethostname",
  "if-addrs 0.15.0",
  "image",
- "knx-rs-core",
+ "knx-rs-core 0.14.0",
  "knx-rs-device",
  "knx-rs-ip",
  "librespot-connect",
